@@ -20,21 +20,8 @@ typedef struct {
     size_t     capacity;
 } PathVec;
 
-/* Initialize an empty PathVec */
 void path_vec_init(PathVec *v);
-
-/* Free the entire PathVec (including all path strings) */
 void path_vec_free(PathVec *v);
-
-/*
- * Safe recursive directory walk.
- *
- * - does not follow symlinks
- * - does not cross mount boundaries (compares device IDs)
- * - only records regular files and directories
- *
- * Returns a filled PathVec. Caller must call path_vec_free().
- */
-PathVec safe_path_walk(const char *start_path);
+PathVec path_walk(const char *start_path);
 
 #endif

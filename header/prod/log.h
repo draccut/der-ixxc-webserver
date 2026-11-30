@@ -8,4 +8,4 @@ void add_log_buffer_async(int worker_index, const char *ip, const char *buf, int
 void logger_loop_ixxc(void);
 pid_t fork_logger_ixxc(void);
 int  prepare_logging_subsystem_ixxc(void);
-
+void set_logging_file_desc(int logging_fd);

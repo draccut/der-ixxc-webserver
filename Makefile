@@ -136,12 +136,14 @@ $(BUILD_DIR)/connection.o:          $(SRC_DIR)/connection.c           $(GENERATE
 $(BUILD_DIR)/socket.o:              $(SRC_DIR)/socket.c               $(GENERATED) | dirs
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD_DIR)/html_data.o:           $(HTML_DATA_C) $(HTML_DATA_H)     | dirs
-	$(CC) $(CFLAGS) -c $(HTML_DATA_C) -o $@
+$(BUILD_DIR)/socket.o:              $(SRC_DIR)/socket.c               $(GENERATED) | dirs
+	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD_DIR)/header_data.o:         $(HEADER_DATA_C) $(HEADER_DATA_H) | dirs
 	$(CC) $(CFLAGS) -c $(HEADER_DATA_C) -o $@
 
+$(BUILD_DIR)/html_data.o:           $(HTML_DATA_C)   $(HTML_DATA_H)   | dirs
+	$(CC) $(CFLAGS) -c $(HTML_DATA_C) -o $@
 # ---------------------------------------------------------------------------
 clean:
 	rm -rf $(BUILD_DIR) $(BIN_DIR)

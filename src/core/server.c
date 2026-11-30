@@ -5,6 +5,24 @@
 #include "../../header/prod/connection.h"
 #include "../../header/prod/meme_types_handler.h"
 
+const char LOG_FILE[] = "/var/log/ixxc.log";
+
+static int open_log_fd(const char *path)
+{
+    int fd = open(path, O_CREAT | O_APPEND | O_WRONLY | O_NOFOLLOW | O_CLOEXEC, 0640);
+    if (fd < 0) {
+        perror("open log");
+        return -1;
+    }
+    struct stat st;
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
+        close(fd);
+        errno = EINVAL;
+        return -1;
+    }
+    return fd;
+}
+
 int main(void)
 {
     ixxc_init_endpoints();
@@ -12,6 +30,12 @@ int main(void)
         fprintf(stderr, "NR_OF_ENDPOINTS != IXXC_ENDPOINTS_COUNT\n");
         return 1;
     }
+    int log_fd = open_log_fd(LOG_FILE);
+    if (log_fd < 0) {
+        fprintf(stderr, "[ixxc_logger] open_log_fd failed\n");
+        return 1;
+    }
+    set_logging_file_desc(log_fd);
     if (init_html_attr() != 0) {
         fprintf(stderr, "init_html_attr failed\n");
         return 1;

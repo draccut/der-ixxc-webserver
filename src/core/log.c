@@ -4,6 +4,12 @@
 
 shared_log_t *shared_log = NULL;
 volatile sig_atomic_t shutdown_requested_logger = 0;
+static int log_fd = 0;
+
+void set_logging_file_desc(int logging_fd)
+{
+    log_fd = logging_fd;
+}
 
 void init_shared_log(void)
 {
@@ -85,22 +91,6 @@ int prepare_log_file(const char *path, const char *owner_name, const char *group
     return 0;
 }
 
-static int open_log_fd(const char *path)
-{
-    int fd = open(path, O_CREAT | O_APPEND | O_WRONLY | O_NOFOLLOW | O_CLOEXEC, 0640);
-    if (fd < 0) {
-        perror("open log");
-        return -1;
-    }
-    struct stat st;
-    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
-        close(fd);
-        errno = EINVAL;
-        return -1;
-    }
-    return fd;
-}
-
 void add_log_buffer_async(int worker_index, const char *ip, const char *buf, int n)
 {
     if (!shared_log) return;
@@ -156,11 +146,6 @@ void logger_loop_ixxc(void)
     signal(SIGTERM, logger_signal_handler_ixxc);
     signal(SIGINT,  logger_signal_handler_ixxc);
     signal(SIGPIPE, SIG_IGN);
-    int log_fd = open_log_fd(LOG_FILE);
-    if (log_fd < 0) {
-        fprintf(stderr, "[ixxc_logger] open_log_fd failed\n");
-        _exit(1);
-    }
     off_t approx_size = 0;
     struct stat st;
     if (fstat(log_fd, &st) == 0) {

@@ -42,14 +42,12 @@
     #include <openssl/err.h>
 #endif
 
-#define DOMAIN_WEBPAGE "domain.de"
+#define DOMAIN_WEBPAGE "ixxc.de"
 
 #define CERT_PATH "/etc/letsencrypt/live/" DOMAIN_WEBPAGE "/fullchain.pem"
 #define KEY_PATH  "/etc/letsencrypt/live/" DOMAIN_WEBPAGE "/privkey.pem"
 
-#define LOG_FILE_MACRO "my_server_access.log"
-
-#define DROP_USER              "ixxc_server"
+#define DROP_USER              "ixxc"
 #define MAX_READ               0xFFF
 #define WORKERS                0x4
 #define RING_BUFFER_SIZE       0x100
@@ -76,6 +74,4 @@ extern volatile sig_atomic_t shutdown_requested_logger;
 extern pid_t worker_pids[WORKERS];
 extern char  *attr_html_mem[];
 extern size_t attr_html_len[];
-
-static const char * const LOG_FILE = LOG_FILE_MACRO;
-
+extern const char LOG_FILE[];

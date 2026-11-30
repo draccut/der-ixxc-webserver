@@ -9,13 +9,30 @@
 #include <limits.h>
 #include <errno.h>
 
+#define PATH_EXPORT_FILE "build/generated/endpoint_list.h"
+
 #if __has_include("build/example/endpoints.h")
-    #define CRAWLING_INPUT_PATH "build/example/crawling"
-    #define CRAWLING_BASE_ENDPOINT "GET /crawling/"
+    #define PATH_DIR_LIST  "build/example/dir_endpoints.h"
+    #define PATH_FILE_LIST "build/example/endpoints.h"
 #else
-    #define CRAWLING_INPUT_PATH "../currency_game"
-    #define CRAWLING_BASE_ENDPOINT "GET /currency_game/"
+    #define PATH_DIR_LIST  "../frontends/dir_endpoints.h"
+    #define PATH_FILE_LIST "../frontends/endpoint_list.h"
 #endif
+
+#pragma pack(push, 1)
+typedef struct {
+    char host_path[0xC00];
+    char endpoint[0x1000];
+} __attribute__((aligned(0x2000))) RawEntry;
+#pragma pack(pop)
+
+static RawEntry dir_rawMappingHeaders[] = {
+    #include PATH_DIR_LIST
+};
+
+static RawEntry file_rawMappingHeaders[] = {
+    #include PATH_FILE_LIST
+};
 
 typedef struct {
     char *host_path;
@@ -137,16 +154,33 @@ static EntryVec collect_from_dir(const char *fs_path)
     }
     struct stat st;
     if (stat(fs_path, &st) != 0 || !S_ISDIR(st.st_mode)) {
-        fprintf(stderr, "Path '%s' is not a directory  -  skipping.\n", fs_path);
         return entries;
     }
     walk_dir_recursive(fs_path, fs_path, &entries);
     return entries;
 }
 
+static EntryVec *file_raw_entries_to_entryvecs(RawEntry *list, size_t count)
+{
+    EntryVec *vecs = calloc(count, sizeof(EntryVec));
+    if (!vecs) return NULL;
+    for (size_t i = 0; i < count; i++) {
+        entry_vec_init(&vecs[i]);
+        char *host_path = strdup(list[i].host_path);
+        char *endpoint  = strdup(list[i].endpoint);
+        if (host_path && endpoint) {
+            entry_vec_push(&vecs[i], host_path, endpoint);
+        } else {
+            free(host_path);
+            free(endpoint);
+        }
+    }
+    return vecs;
+}
+
 static void write_to_output_file(char **strings, size_t count)
 {
-    const char *output_file = "build/generated/path_crawled.h";
+    const char *output_file = PATH_EXPORT_FILE;
     FILE *fp = fopen(output_file, "w");
     for (size_t i = 0; i < count; i++) {
         if (strings[i] != NULL) {
@@ -161,11 +195,17 @@ static void print_entries_formatted(const EntryVec *v, const char *base_url)
 {
     char **buf = malloc(sizeof(char *) * v->len);
     for (size_t i = 0; i < v->len; i++) {
-        buf[i] = malloc(0x1000);
-        snprintf(buf[i], 0x1000, "{\"%s\", \"%s%s\", 0},\n",
-               v->data[i].host_path,
-               base_url,
-               v->data[i].endpoint);
+        buf[i] = malloc(0x2000);
+        if (base_url != NULL) {
+            snprintf(buf[i], 0x2000, "{\"%s\", \"%s%s\", 0, 0, 0},\n",
+                     v->data[i].host_path,
+                     base_url,
+                     v->data[i].endpoint);
+        } else {
+            snprintf(buf[i], 0x2000, "{\"%s\", \"%s\", 0, 0, 0},\n",
+                     v->data[i].host_path,
+                     v->data[i].endpoint);
+        }
     }
     write_to_output_file(buf, v->len);
     for (size_t i = 0; i < v->len; i++) {
@@ -174,15 +214,123 @@ static void print_entries_formatted(const EntryVec *v, const char *base_url)
     free(buf);
 }
 
-static void build_crawled_paths(const char *to_crawl, const char *base_url)
+/*
+ * sum all v->len from multible EntryVec-Pointern
+ * to have data in one vector
+ */
+static size_t entry_vecs_total_len(EntryVec **vecs, size_t count)
 {
-    EntryVec entries = collect_from_dir(to_crawl);
-    print_entries_formatted(&entries, base_url);
-    entry_vec_free(&entries);
+    size_t total = 0;
+    for (size_t i = 0; i < count; i++) {
+        if (vecs[i])
+            total += vecs[i]->len;
+    }
+    return total;
+}
+
+static int entry_vec_merge_into(EntryVec *dest, EntryVec **srcs, size_t count, char **base_urls)
+{
+    size_t total = entry_vecs_total_len(srcs, count);
+    entry_vec_init(dest);
+    if (total == 0) return 0;
+    dest->data = malloc(total * sizeof(Entry));
+    if (!dest->data) return -1;
+    dest->capacity = total;
+    dest->len = 0;
+    for (size_t i = 0; i < count; i++) {
+        if (!srcs[i]) continue;
+        const char *base = (base_urls && base_urls[i]) ? base_urls[i] : NULL;
+        for (size_t j = 0; j < srcs[i]->len; j++) {
+            Entry *src = &srcs[i]->data[j];
+            char *host_path = src->host_path;
+            char *endpoint  = src->endpoint;
+            if (base && base[0] != '\0' && endpoint) {
+                size_t need = strlen(base) + strlen(endpoint) + 1;
+                char *combined = malloc(need);
+                if (!combined) {
+                    continue;
+                }
+                snprintf(combined, need, "%s%s", base, endpoint);
+                free(endpoint);
+                endpoint = combined;
+            }
+            dest->data[dest->len].host_path = host_path;
+            dest->data[dest->len].endpoint  = endpoint;
+            dest->data[dest->len].flag      = 0;
+            dest->len++;
+            src->host_path = NULL;
+            src->endpoint  = NULL;
+        }
+    }
+    return 0;
+}
+
+static void build_crawled_paths(size_t n_dirs, size_t n_files)
+{
+    size_t total = n_dirs + n_files;
+    if (total == 0) return;
+    EntryVec **partials = calloc(total, sizeof(EntryVec *));
+    char    **base_urls = calloc(total, sizeof(char *));
+    if (!partials || !base_urls) {
+        free(partials);
+        free(base_urls);
+        fprintf(stderr, "build_crawled_paths: out of memory\n");
+        return;
+    }
+    for (size_t i = 0; i < n_dirs; i++) {
+        partials[i] = malloc(sizeof(EntryVec));
+        if (!partials[i]) continue;
+        char *to_crawl = dir_rawMappingHeaders[i].host_path;
+        *partials[i]   = collect_from_dir(to_crawl);
+        base_urls[i]   = dir_rawMappingHeaders[i].endpoint;
+    }
+    EntryVec *file_vecs = file_raw_entries_to_entryvecs(file_rawMappingHeaders, n_files);
+    for (size_t i = 0; i < n_files; i++) {
+        partials[n_dirs + i] = malloc(sizeof(EntryVec));
+        if (!partials[n_dirs + i]) continue;
+        *partials[n_dirs + i] = file_vecs[i];
+        base_urls[n_dirs + i] = NULL;
+    }
+    free(file_vecs);
+    EntryVec merged;
+    if (entry_vec_merge_into(&merged, partials, total, base_urls) != 0) {
+        fprintf(stderr, "build_crawled_paths: merge failed\n");
+    } else {
+        print_entries_formatted(&merged, NULL);
+    }
+    for (size_t i = 0; i < total; i++) {
+        if (partials[i]) {
+            entry_vec_free(partials[i]);
+            free(partials[i]);
+        }
+    }
+    free(partials);
+    free(base_urls);
+    entry_vec_free(&merged);
 }
 
 int main(void)
 {
-    build_crawled_paths(CRAWLING_INPUT_PATH, CRAWLING_BASE_ENDPOINT);
+    size_t n_dirs  = sizeof(dir_rawMappingHeaders)  / sizeof(dir_rawMappingHeaders[0]);
+    size_t n_files = sizeof(file_rawMappingHeaders) / sizeof(file_rawMappingHeaders[0]);
+    for (size_t i = 0; i < n_files; ++i) {
+        size_t len;
+        len = strlen(file_rawMappingHeaders[i].host_path);
+        if (len > 0xC00) len = 0xC00;
+        file_rawMappingHeaders[i].host_path[len] = '\0';
+        len = strlen(file_rawMappingHeaders[i].endpoint);
+        if (len > 0xFFF) len = 0xFFF;
+        file_rawMappingHeaders[i].endpoint[len] = '\0';
+    }
+    for (size_t i = 0; i < n_dirs; ++i) {
+        size_t len;
+        len = strlen(dir_rawMappingHeaders[i].host_path);
+        if (len > 0xC00) len = 0xC00;
+        dir_rawMappingHeaders[i].host_path[len] = '\0';
+        len = strlen(dir_rawMappingHeaders[i].endpoint);
+        if (len > 0xFFF) len = 0xFFF;
+        dir_rawMappingHeaders[i].endpoint[len] = '\0';
+    }
+    build_crawled_paths(n_dirs, n_files);
     return 0;
 }

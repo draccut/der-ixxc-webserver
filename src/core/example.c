@@ -70,11 +70,15 @@
 #define OUTPUT_PATH_EXAMPLE "build/example"
 #define OUTPUT_PATH_EXAMPLE_CRAWLING "build/example/crawling"
 #define OUTPUT_PATH_ENDPOINT_FILE OUTPUT_PATH_EXAMPLE "/endpoints.h"
+#define OUTPUT_PATH_ENDPOINT_DIR OUTPUT_PATH_EXAMPLE "/dir_endpoints.h"
 
 #define ENDPOINT_FILE \
-    "{\"build/example/index.html\",          \"GET /\",                                                                                  0}," "\n" \
-    "{\"build/example/style.css\",           \"GET /style.css\",                                                                         0}," "\n" \
-    "{\"build/example/script.js\",           \"GET /script.js\",                                                                         0}," "\n"
+    "{\"build/example/index.html\",          \"GET /\"},"           "\n" \
+    "{\"build/example/style.css\",           \"GET /style.css\"},"  "\n" \
+    "{\"build/example/script.js\",           \"GET /script.js\"},"  "\n"
+
+#define ENDPOINT_CRAWLING_FILE \
+    "{\"build/example/crawling\",            \"GET /crawling/\"},"  "\n"
 
 void write_file(const char *path, const char *content);
 
@@ -96,5 +100,6 @@ int main(void) {
     write_file(OUTPUT_PATH_EXAMPLE_CRAWLING "/index.html", CRAWLING_INDEX_HTML);
     write_file(OUTPUT_PATH_EXAMPLE_CRAWLING "/style.css", CRAWLING_STYLE_CSS);
     write_file(OUTPUT_PATH_ENDPOINT_FILE, ENDPOINT_FILE);
+    write_file(OUTPUT_PATH_ENDPOINT_DIR, ENDPOINT_CRAWLING_FILE);
     return 0;
 }

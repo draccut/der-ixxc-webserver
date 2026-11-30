@@ -6,6 +6,8 @@
 #include <stdlib.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <sys/stat.h>
+#include <errno.h>
 
 /*
  * This is a web server and something like a tar archive in one.
@@ -21,23 +23,24 @@ typedef struct {
     char source_file_path[0xC00];
     char endpoint[0x1000];
     size_t len_endpoint;
+    size_t len_source_file_path;
+    int zero_dir_one_file;
 } __attribute__((aligned(0x2000))) IXXC_Endpoint;
 #pragma pack(pop)
 
-#ifdef USE_TEST_ENDPOINTS
 static IXXC_Endpoint IXXC_ENDPOINTS[] = {
-    #include "header/test/test_endpoints.h"
+    #ifdef USE_TEST_ENDPOINTS
+        #include "header/test/test_endpoints.h"
+    #else
+        #include "build/generated/endpoint_list.h"
+    #endif
 };
-#else
-static IXXC_Endpoint IXXC_ENDPOINTS[] = {
-    #include "header/prod/endpoints.h"
-};
-#endif
 
 static const size_t IXXC_ENDPOINTS_COUNT = sizeof(IXXC_ENDPOINTS) / sizeof(IXXC_ENDPOINTS[0]);
 static const size_t MASKU_64BITXORGATTER = 0x200;
 static const size_t CCC_CMP_MASK_LEN = 0x1000;
 static char **orig_strings = NULL;
+static size_t max_global_path_len = 0;
 
 static inline void ixxc_cleanup_endpoints(void)
 {
@@ -60,6 +63,7 @@ static inline void print_endpoint_list(void)
         printf("%zu: %s\n", i, IXXC_ENDPOINTS[i].endpoint);
     }
     printf("%s\n", "=====================================================");
+    printf("max_global_path_len: %zu\n", max_global_path_len);
 }
 
 /*
@@ -100,6 +104,30 @@ static inline void scale_up_endpoint_buffer(void)
 }
 
 /*
+ * return 0 if path is a directory
+ * return 1 if path is a file
+ */
+static inline int check_path_is_file(const char *path)
+{
+    struct stat st;
+    if (path == NULL || *path == '\0') {
+        errno = EINVAL;
+        return -1;
+    }
+    if (stat(path, &st) != 0) {
+        return -1;
+    }
+    if (S_ISDIR(st.st_mode)) {
+        return 0;
+    }
+    if (S_ISREG(st.st_mode)) {
+        return 1;
+    }
+    errno = EINVAL;
+    return -1;
+}
+
+/*
  * MASKU_64BITXORGATTER is the number of uint64_t = 64-bit = 8-byte blocks.
  * CCC_CMP_MASK_LEN     is the value in bytes and not in 64-bit blocks.
  * These values are important for the constant-time dispatcher in the server file.
@@ -109,6 +137,12 @@ static inline void ixxc_init_endpoints(void)
     for (size_t i = 0; i < IXXC_ENDPOINTS_COUNT; ++i) {
         if (IXXC_ENDPOINTS[i].len_endpoint == 0) {
             IXXC_ENDPOINTS[i].len_endpoint = strlen(IXXC_ENDPOINTS[i].endpoint);
+            IXXC_ENDPOINTS[i].len_source_file_path = strlen(IXXC_ENDPOINTS[i].source_file_path);
+            int res_check = check_path_is_file(IXXC_ENDPOINTS[i].source_file_path);
+            IXXC_ENDPOINTS[i].zero_dir_one_file = res_check;
+            if ((IXXC_ENDPOINTS[i].len_source_file_path > max_global_path_len) && (IXXC_ENDPOINTS[i].len_source_file_path < 0xC00)) {
+                max_global_path_len = IXXC_ENDPOINTS[i].len_source_file_path;
+            }
         }
     }
     print_endpoint_list();

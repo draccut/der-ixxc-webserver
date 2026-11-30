@@ -232,6 +232,9 @@ int main(void)
         return EXIT_FAILURE;
     }
     for (size_t i = 0; i < (size_t)IXXC_ENDPOINTS_COUNT; ++i) {
+        if (IXXC_ENDPOINTS[i].zero_dir_one_file == 0) {
+            continue;
+        }
         size_t l = file_len(IXXC_ENDPOINTS[i].source_file_path);
         if (l == (size_t)-1) {
             fprintf(stderr, "Fehler: kann '%s' nicht lesen\n",

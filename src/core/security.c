@@ -14,15 +14,19 @@
 #endif
 
 /*
- * Performs a constant-time comparison protection against timing attacks
+ * Constant-time comparison of two buffers.
  *
- * The input is padded to a full 4-KiB page and then bitwise compared with the
- * reference value also 4 KiB
+ * Cast the input buffers to uint64_t* so the CPU can XOR 8 bytes
+ * at a time instead of byte-by-byte. This is intentional type-punning.
  *
- * @param input       Arbitrary string can be shorter than 0x1000 bytes
- * @param input_len   Length of input
- * @param compare_to  Must always be exactly 0x1000 bytes in size
- * @return            0 if equal, 1 if not equal
+ * Because we access the same memory through both char* and uint64_t*,
+ * this violates the C strict-aliasing rules. The project is therefore
+ * compiled with -fno-strict-aliasing to make this defined behaviour
+ * and prevent the optimizer from breaking the comparison.
+ *
+ * The loop always runs the full number of iterations a complete page
+ * and accumulates differences with |= so the execution time does not
+ * depend on the data.
  */
 __attribute__((noinline, optimize("O0")))
 int constant_time_compare(const char *input, size_t input_len, const char *compare_to)
@@ -52,7 +56,19 @@ int constant_time_compare(const char *input, size_t input_len, const char *compa
 }
 
 /*
- * Reliably zeroes the buffer
+ * Reliably zeroes a buffer in a way the compiler cannot optimise away.
+ *
+ * Mark the pointer as volatile and write every byte individually so the
+ * store operations are actually emitted. This is important when the buffer
+ * previously held sensitive data (keys, passwords, request paths, etc.).
+ *
+ * Attributes:
+ *   noinline, noclone  – prevent inlining / cloning that could allow the
+ *                        optimiser to remove the stores in the caller's context
+ *   optimize("O0")     – disable optimisations for this function so the loop
+ *                        is not rewritten or eliminated
+ *   used               – keep the function even if the compiler thinks it is
+ *                        unused
  */
 __attribute__((noinline, noclone, optimize("O0"), used))
 void assembly_zero_buf(void *buf, size_t len)
@@ -60,5 +76,43 @@ void assembly_zero_buf(void *buf, size_t len)
     volatile char *vol_buf_ptr = (volatile char *)buf;
     for (size_t vol_buf_ptr_index = 0; vol_buf_ptr_index < len; ++vol_buf_ptr_index) {
         vol_buf_ptr[vol_buf_ptr_index] = '\0';
+    }
+}
+
+/*
+ * Reliably zeroes a buffer by writing full 64-bit registers at a time.
+ *
+ * We cast the buffer to uint64_t* so the CPU can store 8 bytes per
+ * iteration instead of one byte. This is intentional type-punning.
+ *
+ * Because the same memory is accessed through both char* and uint64_t*,
+ * this violates the C strict-aliasing rules. The project is therefore
+ * compiled with -fno-strict-aliasing to keep the behaviour defined and
+ * prevent the optimiser from breaking the zeroing.
+ *
+ * Remaining bytes (when len is not a multiple of 8) are cleared
+ * individually afterwards.
+ *
+ * Attributes:
+ *   noinline, noclone  – prevent inlining/cloning that could allow the
+ *                        optimiser to remove the stores
+ *   optimize("O0")     – disable optimisations so the stores are not
+ *                        rewritten or eliminated
+ *   used               – keep the function even if it appears unreferenced
+ */
+__attribute__((noinline, noclone, optimize("O0"), used))
+void assembly_zero_buf(void *buf, size_t len)
+{
+    volatile uint64_t *p64 = (volatile uint64_t *)buf;
+    size_t n64 = len / 8;
+
+    for (size_t i = 0; i < n64; ++i) {
+        p64[i] = 0;
+    }
+
+    /* Clear any remaining bytes */
+    volatile char *p8 = (volatile char *)buf + (n64 * 8);
+    for (size_t i = 0; i < (len % 8); ++i) {
+        p8[i] = '\0';
     }
 }
