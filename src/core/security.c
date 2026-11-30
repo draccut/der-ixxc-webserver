@@ -56,63 +56,16 @@ int constant_time_compare(const char *input, size_t input_len, const char *compa
 }
 
 /*
- * Reliably zeroes a buffer in a way the compiler cannot optimise away.
- *
- * Mark the pointer as volatile and write every byte individually so the
- * store operations are actually emitted. This is important when the buffer
- * previously held sensitive data (keys, passwords, request paths, etc.).
- *
- * Attributes:
- *   noinline, noclone  – prevent inlining / cloning that could allow the
- *                        optimiser to remove the stores in the caller's context
- *   optimize("O0")     – disable optimisations for this function so the loop
- *                        is not rewritten or eliminated
- *   used               – keep the function even if the compiler thinks it is
- *                        unused
- */
-__attribute__((noinline, noclone, optimize("O0"), used))
-void assembly_zero_buf(void *buf, size_t len)
-{
-    volatile char *vol_buf_ptr = (volatile char *)buf;
-    for (size_t vol_buf_ptr_index = 0; vol_buf_ptr_index < len; ++vol_buf_ptr_index) {
-        vol_buf_ptr[vol_buf_ptr_index] = '\0';
-    }
-}
-
-/*
  * Reliably zeroes a buffer by writing full 64-bit registers at a time.
- *
- * We cast the buffer to uint64_t* so the CPU can store 8 bytes per
- * iteration instead of one byte. This is intentional type-punning.
- *
- * Because the same memory is accessed through both char* and uint64_t*,
- * this violates the C strict-aliasing rules. The project is therefore
- * compiled with -fno-strict-aliasing to keep the behaviour defined and
- * prevent the optimiser from breaking the zeroing.
- *
- * Remaining bytes (when len is not a multiple of 8) are cleared
- * individually afterwards.
- *
- * Attributes:
- *   noinline, noclone  – prevent inlining/cloning that could allow the
- *                        optimiser to remove the stores
- *   optimize("O0")     – disable optimisations so the stores are not
- *                        rewritten or eliminated
- *   used               – keep the function even if it appears unreferenced
+ * Precondition: len must be a multiple of 8 guaranteed by the caller.
+ * Requires -fno-strict-aliasing (or equivalent) so the uint64_t aliasing is safe.
  */
 __attribute__((noinline, noclone, optimize("O0"), used))
 void assembly_zero_buf(void *buf, size_t len)
 {
-    volatile uint64_t *p64 = (volatile uint64_t *)buf;
-    size_t n64 = len / 8;
-
-    for (size_t i = 0; i < n64; ++i) {
-        p64[i] = 0;
-    }
-
-    /* Clear any remaining bytes */
-    volatile char *p8 = (volatile char *)buf + (n64 * 8);
-    for (size_t i = 0; i < (len % 8); ++i) {
-        p8[i] = '\0';
+    volatile uint64_t *p = (volatile uint64_t *)buf;
+    volatile uint64_t *const end = p + (len / 8);
+    while (p < end) {
+        *p++ = 0ULL;
     }
 }

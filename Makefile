@@ -147,7 +147,7 @@ $(BUILD_DIR)/html_data.o:           $(HTML_DATA_C)   $(HTML_DATA_H)   | dirs
 # ---------------------------------------------------------------------------
 clean:
 	rm -rf $(BUILD_DIR) $(BIN_DIR)
-	rm my_server_access.log
+	rm ixxc.log
 	@echo "[OK] clean"
 
 # -----------------------------------------------------------------------------

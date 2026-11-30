@@ -5,7 +5,7 @@
 #include "../../header/prod/connection.h"
 #include "../../header/prod/meme_types_handler.h"
 
-const char LOG_FILE[] = "/var/log/ixxc.log";
+const char LOG_FILE[] = "ixxc.log";
 
 static int open_log_fd(const char *path)
 {

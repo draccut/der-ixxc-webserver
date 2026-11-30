@@ -73,7 +73,7 @@ int check_logging_success(const char *logfile_path)
 
 int main()
 {
-    const char path[] = "/var/log/ixxc.log";
+    const char path[] = "ixxc.log";
     int result = check_logging_success(path);
     if (result == 1) {
         printf("Logging-Test erfolgreich\n");
