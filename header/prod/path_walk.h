@@ -1,27 +1,58 @@
 #ifndef PATH_WALK_H
 #define PATH_WALK_H
 
-#include <stddef.h>
+#ifndef LSTAT_NOT_ENABLE
+#define _POSIX_C_SOURCE 200809L
+#endif
 
-/*
- * path  – absolute, null-terminated path (heap-allocated)
- * name  – pointer into the same string, pointing at the basename
- * type  – 0 = file, 1 = directory
- */
+#include <stdarg.h>
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <dirent.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <limits.h>
+#include <errno.h>
+#include <ctype.h>
+#include <errno.h>
+
+#define WALK_ENTRY_PATH_MAX 0x200
+#define WALK_ENTRY_NAME_MAX 0x100
+
+typedef int (*walk_fn_t)(int argc, char **argv);
+
 typedef struct {
-    char       *path;
+    char *path;
     const char *name;
-    int         type;   /* 0 = file, 1 = directory */
+    int type;
 } PathEntry;
 
 typedef struct {
     PathEntry *data;
-    size_t     len;
-    size_t     capacity;
+    size_t len;
+    size_t capacity;
 } PathVec;
 
-void path_vec_init(PathVec *v);
-void path_vec_free(PathVec *v);
-PathVec path_walk(const char *start_path);
+typedef struct {
+    char *data;
+    size_t capacity;
+    size_t length;
+} PrintBuf;
+
+typedef struct {
+    char path[WALK_ENTRY_PATH_MAX];
+    char name[WALK_ENTRY_NAME_MAX];
+    char kind;
+} WalkEntry;
+
+typedef struct {
+    WalkEntry *rows;
+    size_t len;
+    size_t capacity;
+} WalkTable;
+
+void build_html_by_walk(const char *path_html, char **source, char **endpoint, size_t *index);
 
 #endif

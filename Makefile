@@ -39,6 +39,8 @@ HEADER_DATA_C := $(GEN_DIR)/header_data.c
 HEADER_DATA_H := $(GEN_DIR)/header_data.h
 GENERATED     := $(HTML_DATA_C) $(HTML_DATA_H) $(HEADER_DATA_C) $(HEADER_DATA_H)
 
+WALK_TABLE_SRC      := $(SRC_DIR)/walk_table.c
+PATH_WALK_SRC      := $(SRC_DIR)/path_walk.c
 PATH_CRAWLER_SRC   := $(SRC_DIR)/path_crawler.c
 PATH_CRAWLER_BIN   := $(BIN_DIR)/path_crawler
 
@@ -56,6 +58,8 @@ SERVER_OBJS := \
         $(BUILD_DIR)/http_parser.o \
         $(BUILD_DIR)/connection.o \
         $(BUILD_DIR)/socket.o \
+        $(BUILD_DIR)/path_walk.o \
+        $(BUILD_DIR)/walk_table.o \
         $(BUILD_DIR)/header_data.o \
         $(BUILD_DIR)/html_data.o
 
@@ -90,8 +94,8 @@ generate: run_path_crawler $(GENERATED)
 dirs:
 	@mkdir -p $(BUILD_DIR) $(BIN_DIR) $(GEN_DIR)
 
-$(PATH_CRAWLER_BIN): $(PATH_CRAWLER_SRC) | dirs
-	$(CC) $(CFLAGS) -o $@ $< $(LDFLAGS)
+$(PATH_CRAWLER_BIN): $(PATH_WALK_SRC) $(PATH_WALK_SRC) $(PATH_CRAWLER_SRC) | dirs
+	$(CC) $(CFLAGS) -o $@ $(PATH_WALK_SRC) $(PATH_CRAWLER_SRC) $(LDFLAGS)
 
 run_path_crawler: $(PATH_CRAWLER_BIN)
 	@echo ">>> [PATH_CRAWLER] starte $(PATH_CRAWLER_BIN)"
@@ -137,6 +141,12 @@ $(BUILD_DIR)/socket.o:              $(SRC_DIR)/socket.c               $(GENERATE
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD_DIR)/socket.o:              $(SRC_DIR)/socket.c               $(GENERATED) | dirs
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD_DIR)/walk_table.o:          $(SRC_DIR)/walk_table.c           $(GENERATED) | dirs
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD_DIR)/path_walk.o:           $(SRC_DIR)/path_walk.c            $(GENERATED) | dirs
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD_DIR)/header_data.o:         $(HEADER_DATA_C) $(HEADER_DATA_H) | dirs

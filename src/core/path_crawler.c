@@ -34,6 +34,8 @@ static RawEntry file_rawMappingHeaders[] = {
     #include PATH_FILE_LIST
 };
 
+#include "../../header/prod/path_walk.h"
+
 typedef struct {
     char *host_path;
     char *endpoint;
@@ -332,5 +334,10 @@ int main(void)
         dir_rawMappingHeaders[i].endpoint[len] = '\0';
     }
     build_crawled_paths(n_dirs, n_files);
+    char **source = malloc(100000 * sizeof(char *));
+    char **endpoint = malloc(100000 * sizeof(char *));
+    size_t index = 0;
+    const char path_html[] = "/dat/Multidedia/musik_server_data/public";
+    build_html_by_walk(path_html, source, endpoint, &index);
     return 0;
 }

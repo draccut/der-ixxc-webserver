@@ -24,6 +24,8 @@
 #include <netinet/in.h>
 #include <stdint.h>
 #include <stddef.h>
+#include <stdarg.h>
+#include <dirent.h>
 
 #include "../../ixxc_endpoints.h"
 #include "../../build/generated/html_data.h"

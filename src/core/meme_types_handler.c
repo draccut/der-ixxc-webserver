@@ -61,6 +61,28 @@ size_t *IXXC_Archieved_File_Sizes = NULL;
 "Server: ixxc/1.2\r\n" \
 "\r\n"
 
+#define IXXC_SERVER_HEADER_AUDIO \
+"HTTP/1.1 200 OK\r\n" \
+"Content-Type: audio/mpeg\r\n" \
+"Content-Length: %zu\r\n" \
+"Accept-Ranges: bytes\r\n" \
+"Connection: close\r\n" \
+"X-Content-Type-Options: nosniff\r\n" \
+"Cache-Control: public, max-age=86400\r\n" \
+"Server: ixxc/1.2\r\n" \
+"\r\n"
+
+#define IXXC_SERVER_HEADER_VIDEO \
+"HTTP/1.1 200 OK\r\n" \
+"Content-Type: video/mp4\r\n" \
+"Content-Length: %zu\r\n" \
+"Accept-Ranges: bytes\r\n" \
+"Connection: close\r\n" \
+"X-Content-Type-Options: nosniff\r\n" \
+"Cache-Control: public, max-age=86400\r\n" \
+"Server: ixxc/1.2\r\n" \
+"\r\n"
+
 #define IXXC_FORBIDDEN \
 "HTTP/1.1 403 Forbidden\r\n" \
 "Content-Type: text/html; charset=utf-8\r\n" \
@@ -77,14 +99,16 @@ size_t *IXXC_Archieved_File_Sizes = NULL;
  * These are replaced by the actual number and
  * do not appear in the final output.
  * Therefore: sizeof(format string) - 3 + maximum digit length of a uint64_t.
+ * len("18446744073709551615") = 20 --> 20UL have type size_t
  */
-#define MAX_UINT64_STR                    "18446744073709551615"
-#define MAX_UINT64_STR_LEN                (sizeof(MAX_UINT64_STR))
+#define MAX_UINT64_STR_LEN 20UL
 #define IXXC_SERVER_HEADER_LEN            (sizeof(IXXC_SERVER_HEADER)           + MAX_UINT64_STR_LEN)
 #define IXXC_SERVER_HEADER_DOWNLOAD_LEN   (sizeof(IXXC_SERVER_HEADER_DOWNLOAD)  + MAX_UINT64_STR_LEN)
 #define IXXC_SERVER_HEADER_WEBP_LEN       (sizeof(IXXC_SERVER_HEADER_WEBP)      + MAX_UINT64_STR_LEN)
 #define IXXC_SERVER_HEADER_JS_LEN         (sizeof(IXXC_SERVER_HEADER_JS)        + MAX_UINT64_STR_LEN)
 #define IXXC_SERVER_HEADER_CSS_LEN        (sizeof(IXXC_SERVER_HEADER_CSS)       + MAX_UINT64_STR_LEN)
+#define IXXC_SERVER_HEADER_AUDIO_LEN      (sizeof(IXXC_SERVER_HEADER_AUDIO)     + MAX_UINT64_STR_LEN)
+#define IXXC_SERVER_HEADER_VIDEO_LEN      (sizeof(IXXC_SERVER_HEADER_VIDEO)     + MAX_UINT64_STR_LEN)
 #define IXXC_FORBIDDEN_LEN                (sizeof(IXXC_FORBIDDEN))
 
 typedef enum {
@@ -94,7 +118,21 @@ typedef enum {
     MEME_TYPE_WEBP,
     MEME_TYPE_JS,
     MEME_TYPE_CSS,
+    MEME_TYPE_AUDIO,
+    MEME_TYPE_VIDEO,
 } Meme_type_enum_e;
+
+static int is_audio_ext(const char *ext) {
+    return !strcmp(ext, "mp3") || !strcmp(ext, "wav") ||
+    !strcmp(ext, "ogg") || !strcmp(ext, "m4a") ||
+    !strcmp(ext, "flac");
+}
+
+static int is_video_ext(const char *ext) {
+    return !strcmp(ext, "mp4") || !strcmp(ext, "webm") ||
+    !strcmp(ext, "mkv") || !strcmp(ext, "mov") ||
+    !strcmp(ext, "avi");
+}
 
 /*
  * Checks if a file extension should be delivered as a download
@@ -217,6 +255,18 @@ static int get_header_and_meme(char **header, size_t *phlen, size_t idx, size_t 
                 goto error;
             }
             written = snprintf(*header, alloc, IXXC_SERVER_HEADER_CSS, len);
+            break;
+        case MEME_TYPE_AUDIO:
+            alloc = IXXC_SERVER_HEADER_AUDIO_LEN + 1;
+            *header = malloc(alloc);
+            if (!*header) goto error;
+            written = snprintf(*header, alloc, IXXC_SERVER_HEADER_AUDIO, len);
+            break;
+        case MEME_TYPE_VIDEO:
+            alloc = IXXC_SERVER_HEADER_VIDEO_LEN + 1;
+            *header = malloc(alloc);
+            if (!*header) goto error;
+            written = snprintf(*header, alloc, IXXC_SERVER_HEADER_VIDEO, len);
             break;
         default:
             goto error;
