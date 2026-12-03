@@ -183,6 +183,12 @@ static Meme_type_enum_e detect_meme_type(size_t index_endpoint)
         if (is_download_meme_type(dot)) {
             return MEME_TYPE_DOWNLOAD;
         }
+        if (is_audio_ext(dot)) {
+            return MEME_TYPE_AUDIO;
+        }
+        if (is_video_ext(dot)) {
+            return MEME_TYPE_VIDEO;
+        }
     }
     return MEME_TYPE_TEXT;
 }

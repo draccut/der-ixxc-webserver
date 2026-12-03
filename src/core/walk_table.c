@@ -1,3 +1,5 @@
+#include "../../header/prod/frontend_res.h"
+
 #define _GNU_SOURCE
 
 #include <stdio.h>
@@ -19,7 +21,29 @@
 #define CMS_TYPE_FOLDER 'f'
 #define CMS_TYPE_MEDIA  'm'
 
-static int mkdir_p(const char *path, mode_t mode);
+struct object;
+
+struct interface {
+    int  (*interface_init)(struct object *obj, size_t expected);
+    int  (*interface_push)(struct object *obj, uint64_t item);
+    int  (*interface_process)(struct object *obj);
+    void (*interface_free)(struct object *obj);
+};
+
+struct object {
+    size_t length;
+    size_t capacity;
+    uint64_t *data;
+    const struct interface *ops;
+    void *private_data;
+};
+
+struct cms_node {
+    char *name;
+    char *endpoint;
+    int type;
+    struct object children;
+};
 
 struct chmod_ctx {
     mode_t mode;
@@ -27,6 +51,41 @@ struct chmod_ctx {
 };
 
 static mode_t g_chmod_mode;
+
+static int mkdir_p(const char *path, mode_t mode);
+static int chmod_cb_real(const char *fpath, const struct stat *sb, int typeflag, struct FTW *ftwbuf);
+static int remove_cb(const char *fpath, const struct stat *sb, int typeflag, struct FTW *ftwbuf);
+static int remove_path_recursive(const char *path);
+static int chmod_recursive(const char *path, mode_t mode);
+static int mkdir_p_chmod(const char *path, mode_t mode);
+static int mkdir_p_by_path(const char *dir_path);
+static int default_init(struct object *obj, size_t expected);
+static int default_push(struct object *obj, uint64_t item);
+static int default_process(struct object *obj);
+static void default_free(struct object *obj);
+static void object_bind(struct object *obj, const struct interface *ops);
+static int object_init(struct object *obj, size_t expected);
+static int object_push(struct object *obj, uint64_t item);
+static void object_free(struct object *obj);
+static const char *cms_css_blob(void);
+static const char *cms_js_blob(void);
+static int join_path(char *dst, size_t dst_sz, const char *dir, const char *name);
+static char *json_escape(const char *s);
+static char *html_escape(const char *s);
+static int cms_node_init(struct cms_node *n, const char *name, const char *endpoint, int type);
+static int cms_node_add_child(struct cms_node *parent, struct cms_node *child);
+static void cms_node_free_tree(struct cms_node *n);
+static int cms_write_map_json(FILE *fp, const struct cms_node *folder, const char *parent_html);
+static int cms_write_folder_page(const char *out_dir, const struct cms_node *folder, const char *parent_html);
+static int cms_generate(const char *out_root, const struct cms_node *root);
+
+static const char *cms_css_blob(void) {
+    return CSS_BLOB;
+}
+
+static const char *cms_js_blob(void)  {
+    return JS_BLOB;
+}
 
 static int chmod_cb_real(const char *fpath, const struct stat *sb, int typeflag, struct FTW *ftwbuf)
 {
@@ -52,7 +111,7 @@ static int remove_cb(const char *fpath, const struct stat *sb, int typeflag, str
     return 0;
 }
 
-int remove_path_recursive(const char *path)
+static int remove_path_recursive(const char *path)
 {
     struct stat st;
     if (!path || !*path) {
@@ -100,7 +159,8 @@ static int mkdir_p_chmod(const char *path, mode_t mode)
  * @return: 0: ok
  * @return: 1: error
  */
-int mkdir_p_by_path(const char *dir_path)
+__attribute__((unused))
+static int mkdir_p_by_path(const char *dir_path)
 {
     const char *p = dir_path;
     if (remove_path_recursive(p) != 0) {
@@ -115,23 +175,6 @@ int mkdir_p_by_path(const char *dir_path)
     printf("angelegt + 0700: %s\n", p);
     return 0;
 }
-
-struct object;
-
-struct interface {
-    int  (*interface_init)(struct object *obj, size_t expected);
-    int  (*interface_push)(struct object *obj, uint64_t item);
-    int  (*interface_process)(struct object *obj);
-    void (*interface_free)(struct object *obj);
-};
-
-struct object {
-    size_t length;
-    size_t capacity;
-    uint64_t *data;
-    const struct interface *ops;
-    void *private_data;
-};
 
 static int default_init(struct object *obj, size_t expected)
 {
@@ -230,231 +273,6 @@ static void object_free(struct object *obj)
         return;
     }
     obj->ops->interface_free(obj);
-}
-
-struct cms_node {
-    char *name;
-    char *endpoint;
-    int type;
-    struct object children;
-};
-
-static const char MERGED_BUFF[] =
-"*{box-sizing:border-box;margin:0;padding:0}"
-"body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;"
-"background:#0f1115;color:#e8eaed;min-height:100vh}"
-"header{display:flex;align-items:center;gap:12px;padding:14px 18px;"
-"background:#1a1d24;border-bottom:1px solid #2a2f3a;position:sticky;top:0;z-index:10}"
-"h1{font-size:1.1rem;font-weight:600;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
-".back-btn{background:#2b3240;color:#fff;border:none;border-radius:8px;"
-"padding:8px 14px;cursor:pointer;font-size:.9rem}"
-".back-btn:hover{background:#3a4255}"
-".back-btn[disabled]{opacity:.35;cursor:default}"
-"#textfeld_home{background:#12151c;border:1px solid #2a2f3a;color:#e8eaed;"
-"border-radius:8px;padding:8px 12px;min-width:180px;max-width:320px;width:28vw}"
-".action-up{padding:10px 18px;background:#14171e;border-bottom:1px solid #2a2f3a;min-height:0}"
-".action-up audio,.action-up video{width:100%;max-height:280px;outline:none}"
-"#fileExplorer{padding:16px 18px 40px;display:grid;"
-"grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}"
-".folder,.file{background:#1a1d24;border:1px solid #2a2f3a;border-radius:12px;"
-"padding:16px 12px;cursor:pointer;text-align:center;word-break:break-word;"
-"transition:border-color .15s,transform .1s;user-select:none;font-size:.92rem}"
-".folder:hover,.file:hover{border-color:#5b8def;transform:translateY(-1px)}"
-".folder::before{content:\"📁 \"}"
-".file::before{content:\"🎬 \"}"
-".file.played{color:#44EE22 !important;border-color:#2a6b2a}"
-".media-player{grid-column:1/-1;background:#12151c;border:1px solid #2a2f3a;"
-"border-radius:12px;padding:12px;display:none}"
-".media-player audio,.media-player video{width:100%;max-height:360px}"
-".empty{grid-column:1/-1;opacity:.6;padding:24px;text-align:center}"
-"a.nav-folder{color:inherit;text-decoration:none;display:block}"
-"\0"
-"const definitions = {};\n"
-"function defineHex(key, opts) { definitions[key] = Object.assign({}, opts); }\n"
-"const hexStorage = new Proxy(localStorage, {\n"
-"  get(target, prop, receiver) {\n"
-"    if (prop in definitions) {\n"
-"      const d = definitions[prop];\n"
-"      const raw = target.getItem(prop);\n"
-"      return raw !== null ? d.parse(raw) : d.defaultValue;\n"
-"    }\n"
-"    const val = Reflect.get(target, prop, receiver);\n"
-"    if (typeof val === 'function') return val.bind(target);\n"
-"    return val;\n"
-"  },\n"
-"  set(target, prop, value) {\n"
-"    if (prop in definitions) {\n"
-"      const d = definitions[prop];\n"
-"      if (!d.validate(value)) throw new Error('Invalid value for ' + prop);\n"
-"      target.setItem(prop, d.transform(value));\n"
-"      return true;\n"
-"    }\n"
-"    if (typeof prop === 'string' && prop !== 'length') {\n"
-"      try { target.setItem(prop, String(value)); return true; } catch (e) {}\n"
-"    }\n"
-"    target[prop] = value;\n"
-"    return true;\n"
-"  }\n"
-"});\n"
-"\n"
-"function getElementByText(text) {\n"
-"  return Array.from(document.querySelectorAll('div.file, div.folder')).find(\n"
-"    function(el) {\n"
-"      return el.dataset.name === text || el.textContent.trim() === text;\n"
-"    }\n"
-"  );\n"
-"}\n"
-"\n"
-"function processColor(text) {\n"
-"  try {\n"
-"    var element = getElementByText(text);\n"
-"    if (element) {\n"
-"      element.style.color = '#44EE22';\n"
-"      element.classList.add('played');\n"
-"    }\n"
-"  } catch (e) {\n"
-"    console.log('ERROR BY SEARCHING FOR ' + text);\n"
-"  }\n"
-"}\n"
-"\n"
-"function setRightColor(nameAsString) {\n"
-"  setTimeout(function() {\n"
-"    var v = hexStorage[nameAsString];\n"
-"    if (v != null && parseInt(v, 10) > 0) processColor(nameAsString);\n"
-"  }, 200);\n"
-"}\n"
-"\n"
-"function playMedia(item) {\n"
-"  const explorer = document.getElementById('fileExplorer');\n"
-"  let mediaPlayer = explorer.querySelector('.media-player');\n"
-"  if (!mediaPlayer) {\n"
-"    mediaPlayer = document.createElement('div');\n"
-"    mediaPlayer.className = 'media-player';\n"
-"    explorer.appendChild(mediaPlayer);\n"
-"  } else {\n"
-"    mediaPlayer.innerHTML = '';\n"
-"  }\n"
-"  var file = (item && typeof item === 'object')\n"
-"    ? { name: item.name, path: item.path }\n"
-"    : { name: item, path: item };\n"
-"  var counter = parseInt(hexStorage[file.name] || '0', 10);\n"
-"  if (isNaN(counter)) counter = 0;\n"
-"  counter++;\n"
-"  hexStorage[file.name] = '' + counter;\n"
-"  processColor(file.name);\n"
-"  console.log('playMedia:' + file.name);\n"
-"  mediaPlayer.style.display = 'block';\n"
-"  const mediaElement = /\\.(mp3|ogg|wav|m4a|flac)$/i.test(file.name)\n"
-"    ? document.createElement('audio')\n"
-"    : document.createElement('video');\n"
-"  mediaElement.controls = true;\n"
-"  mediaElement.src = file.path;\n"
-"  mediaElement.onerror = function() { alert('Error loading media file.'); };\n"
-"  mediaPlayer.appendChild(mediaElement);\n"
-"  var up = document.getElementsByClassName('action-up')[0];\n"
-"  if (up) {\n"
-"    up.innerHTML = '';\n"
-"    var clone = mediaElement.cloneNode(true);\n"
-"    clone.controls = true;\n"
-"    clone.src = file.path;\n"
-"    up.appendChild(clone);\n"
-"    clone.play().catch(function(){});\n"
-"  }\n"
-"  mediaElement.play().catch(function(){});\n"
-"}\n"
-"\n"
-"function renderExplorer(folder) {\n"
-"  const explorer = document.getElementById('fileExplorer');\n"
-"  explorer.innerHTML = '';\n"
-"  var back = document.querySelector('.back-btn');\n"
-"  if (back) {\n"
-"    if (folder.parentHtml) {\n"
-"      back.style.display = 'block';\n"
-"      back.disabled = false;\n"
-"      back.onclick = function() { window.location.href = folder.parentHtml; };\n"
-"    } else {\n"
-"      back.style.display = 'none';\n"
-"    }\n"
-"  }\n"
-"  document.title = folder.name || 'Explorer';\n"
-"  var h1 = document.querySelector('header h1');\n"
-"  if (h1) h1.textContent = folder.name || '';\n"
-"  if (!folder.contents || !folder.contents.length) {\n"
-"    var empty = document.createElement('div');\n"
-"    empty.className = 'empty';\n"
-"    empty.textContent = 'Keine Einträge';\n"
-"    explorer.appendChild(empty);\n"
-"    return;\n"
-"  }\n"
-"  folder.contents.forEach(function(item) {\n"
-"    const div = document.createElement('div');\n"
-"    var nameAsString = (item && item.name != null) ? item.name : String(item);\n"
-"    div.dataset.name = nameAsString;\n"
-"    if (item.type === 'folder') {\n"
-"      div.className = 'folder';\n"
-"      var a = document.createElement('a');\n"
-"      a.className = 'nav-folder';\n"
-"      a.href = item.href || (nameAsString + '/index.html');\n"
-"      a.textContent = nameAsString;\n"
-"      div.appendChild(a);\n"
-"      div.onclick = function(ev) {\n"
-"        if (ev.target !== a) window.location.href = a.href;\n"
-"      };\n"
-"    } else {\n"
-"      div.className = 'file';\n"
-"      div.textContent = nameAsString;\n"
-"      setRightColor(nameAsString);\n"
-"      div.onclick = function() { playMedia(item); };\n"
-"    }\n"
-"    explorer.appendChild(div);\n"
-"  });\n"
-"}\n"
-"\n"
-"function buildMap(data) {\n"
-"  if (!data || !data.contents) return;\n"
-"  data.contents.forEach(function(item) {\n"
-"    if (!item) return;\n"
-"    if (item.type === 'folder') return;\n"
-"    var n = item.name != null ? item.name : item;\n"
-"    if (hexStorage[n] == null) hexStorage[n] = '0';\n"
-"  });\n"
-"}\n"
-"\n"
-"function googleSuche(event) {\n"
-"  if (event.key === 'Enter') {\n"
-"    var query = document.getElementById('textfeld_home').value;\n"
-"    var aaa = query.replace(/ /g, '+');\n"
-"    var res = (query === '')\n"
-"      ? 'https://www.youtube.com'\n"
-"      : 'https://www.youtube.com/results?search_query=' + aaa;\n"
-"    window.location.href = res;\n"
-"  }\n"
-"}\n"
-"\n"
-"document.addEventListener('DOMContentLoaded', function() {\n"
-"  if (typeof MAP_DATA === 'undefined') return;\n"
-"  buildMap(MAP_DATA);\n"
-"  renderExplorer(MAP_DATA);\n"
-"  var tf = document.getElementById('textfeld_home');\n"
-"  if (tf) tf.addEventListener('keydown', googleSuche);\n"
-"});\n";
-
-/*
- * CSS is bytes [0 .. css_len-1], then NUL, JS follows.
- * Locate JS by scanning for the interior NUL separator.
- */
-static const char *cms_css_blob(void)
-{
-    return MERGED_BUFF;
-}
-
-static const char *cms_js_blob(void)
-{
-    const char *p = MERGED_BUFF;
-    while (*p) {
-        p++;
-    }
-    return p + 1;
 }
 
 /*
@@ -559,7 +377,7 @@ static char *json_escape(const char *s)
 }
 
 /*
- * html_escape — heap buffer with HTML entity escapes for text nodes.
+ * html_escape ,  heap buffer with HTML entity escapes for text nodes.
  * Caller frees. Returns NULL on OOM.
  */
 static char *html_escape(const char *s)
@@ -601,6 +419,7 @@ static char *html_escape(const char *s)
     return out;
 }
 
+__attribute__((unused))
 static int cms_node_init(struct cms_node *n, const char *name, const char *endpoint, int type)
 {
     int rc;
@@ -633,6 +452,7 @@ static int cms_node_init(struct cms_node *n, const char *name, const char *endpo
 /*
  * take ownership of child pointer in parent vector
  */
+__attribute__((unused))
 static int cms_node_add_child(struct cms_node *parent, struct cms_node *child)
 {
     if (!parent || !child) {
@@ -644,6 +464,7 @@ static int cms_node_add_child(struct cms_node *parent, struct cms_node *child)
 /*
  * free node and all descendants post-order
  */
+__attribute__((unused))
 static void cms_node_free_tree(struct cms_node *n)
 {
     size_t i;
@@ -797,7 +618,7 @@ static int cms_write_folder_page(const char *out_dir, const struct cms_node *fol
             "<header>\n"
             "  <button type=\"button\" class=\"back-btn\" style=\"display:none\">← Zurück</button>\n"
             "  <h1>%s</h1>\n"
-            "  <input type=\"text\" id=\"textfeld_home\" placeholder=\"YouTube Suche…\" autocomplete=\"off\">\n"
+            "  <input type=\"text\" id=\"textfeld_home\" placeholder=\"YouTube Suche . . . \" autocomplete=\"off\">\n"
             "</header>\n"
             "<div class=\"action-up\"></div>\n"
             "<div id=\"fileExplorer\"></div>\n"
@@ -869,6 +690,7 @@ static int cms_write_folder_page(const char *out_dir, const struct cms_node *fol
     return 0;
 }
 
+__attribute__((unused))
 static int cms_generate(const char *out_root, const struct cms_node *root)
 {
     if (!out_root || !root) {
@@ -881,6 +703,7 @@ static int cms_generate(const char *out_root, const struct cms_node *root)
     return cms_write_folder_page(out_root, root, NULL);
 }
 
+#ifdef USE_TEST_ENDPOINTS
 static struct cms_node *test_build_sample_tree(void)
 {
     struct cms_node *root;
@@ -947,7 +770,7 @@ static struct cms_node *test_build_sample_tree(void)
     return NULL;
 }
 
-int main(void)
+int run_cms_tests()
 {
     mkdir_p_by_path(CMS_OUT_ROOT);
     struct cms_node *root;
@@ -970,3 +793,4 @@ int main(void)
     cms_node_free_tree(root);
     return 0;
 }
+#endif

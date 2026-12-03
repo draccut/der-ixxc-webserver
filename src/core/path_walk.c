@@ -1,5 +1,4 @@
 #include "../../header/prod/path_walk.h"
-#include "../../header/prod/walk_table.h"
 
 static unsigned char *expected_buffer = NULL;
 static size_t lenbuf = 0;
@@ -71,89 +70,6 @@ static int walk_table_push(WalkTable *t, const char *path, const char *name, cha
 }
 
 /*
-static unsigned char *table_render(const char *root, const WalkTable *t, size_t *out_len)
-{
-    size_t i;
-    size_t w_idx = 4;
-    size_t w_kind = 4;
-    size_t w_name = 4;
-    size_t w_path = 4;
-    size_t n;
-    size_t w;
-    char *buf = NULL;
-    size_t buf_sz = 0;
-    FILE *ms;
-    if (t == NULL) {
-        return NULL;
-    }
-    ms = open_memstream(&buf, &buf_sz);
-    if (ms == NULL) {
-        return NULL;
-    }
-    for (i = 0; i < t->len; i++) {
-        n = (size_t)snprintf(NULL, 0, "%zu", i);
-        if (n > w_idx) {
-            w_idx = n;
-        }
-        n = strlen(t->rows[i].name);
-        if (n > w_name) {
-            w_name = n;
-        }
-        n = strlen(t->rows[i].path);
-        if (n > w_path) {
-            w_path = n;
-        }
-    }
-    w = w_idx + w_kind + w_name + w_path + 11;
-    fprintf(ms, "walking: %s\n", root != NULL ? root : ".");
-    fputc('+', ms);
-    for (i = 0; i < w; i++) {
-        fputc('-', ms);
-    }
-    fputc('+', ms);
-    fputc('\n', ms);
-    fprintf(ms, "| %-*s | %-*s | %-*s | %-*s |\n",
-            (int)w_idx, "#",
-            (int)w_kind, "kind",
-            (int)w_name, "name",
-            (int)w_path, "path");
-    fputc('+', ms);
-    for (i = 0; i < w; i++) {
-        fputc('-', ms);
-    }
-    fputc('+', ms);
-    fputc('\n', ms);
-    for (i = 0; i < t->len; i++) {
-        char kbuf[2];
-        kbuf[0] = t->rows[i].kind;
-        kbuf[1] = '\0';
-        fprintf(ms, "| %-*zu | %-*s | %-*s | %-*s |\n",
-                (int)w_idx, i,
-                (int)w_kind, kbuf,
-                (int)w_name, t->rows[i].name,
-                (int)w_path, t->rows[i].path);
-    }
-    fputc('+', ms);
-    for (i = 0; i < w; i++) {
-        fputc('-', ms);
-    }
-    fputc('+', ms);
-    fputc('\n', ms);
-    fprintf(ms, "rows: %zu\n", t->len);
-    if (fflush(ms) != 0) {
-        fclose(ms);
-        free(buf);
-        return NULL;
-    }
-    fclose(ms);
-    if (out_len != NULL) {
-        *out_len = buf_sz;
-    }
-    return (unsigned char *)buf;
-}
-*/
-
-/*
  * collect rows: argv[1]=path, argv[2]=name, argv[3]=kind
  */
 static int callback_collect_and_print(int argc, char **argv)
@@ -197,31 +113,6 @@ static int callback_char_counter(int argc, char **argv)
     ++counter_callback_calls;
     return 0;
 }
-
-/*
-static int table_reserve(WalkTable *table, size_t need)
-{
-    WalkEntry *new_rows;
-    size_t new_capacity;
-    if (table == NULL) {
-        return -1;
-    }
-    if (need <= table->capacity) {
-        return 0;
-    }
-    new_capacity = table->capacity ? table->capacity * 2 : 64;
-    while (new_capacity < need) {
-        new_capacity *= 2;
-    }
-    new_rows = realloc(table->rows, new_capacity * sizeof(*new_rows));
-    if (new_rows == NULL) {
-        return -1;
-    }
-    table->rows = new_rows;
-    table->capacity = new_capacity;
-    return 0;
-}
-*/
 
 static int pb_flush(PrintBuf *print_buf)
 {
@@ -418,6 +309,7 @@ void build_html_by_walk(const char *path_html, char **source, char **endpoint, s
     (void)source;
     (void)endpoint;
     (void)index;
+    return;// IN DEV
     const char *walk_root = path_html;
     counter_callback_calls = 0;
     walk_table_init(&g_table);

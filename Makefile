@@ -58,6 +58,7 @@ SERVER_OBJS := \
         $(BUILD_DIR)/http_parser.o \
         $(BUILD_DIR)/connection.o \
         $(BUILD_DIR)/socket.o \
+        $(BUILD_DIR)/frontend_res.o \
         $(BUILD_DIR)/path_walk.o \
         $(BUILD_DIR)/walk_table.o \
         $(BUILD_DIR)/header_data.o \
@@ -140,13 +141,16 @@ $(BUILD_DIR)/connection.o:          $(SRC_DIR)/connection.c           $(GENERATE
 $(BUILD_DIR)/socket.o:              $(SRC_DIR)/socket.c               $(GENERATED) | dirs
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD_DIR)/socket.o:              $(SRC_DIR)/socket.c               $(GENERATED) | dirs
+$(BUILD_DIR)/path_crawler.o:        $(SRC_DIR)/path_crawler.c         $(GENERATED) | dirs
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD_DIR)/walk_table.o:          $(SRC_DIR)/walk_table.c           $(GENERATED) | dirs
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD_DIR)/path_walk.o:           $(SRC_DIR)/path_walk.c            $(GENERATED) | dirs
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD_DIR)/frontend_res.o:        $(SRC_DIR)/frontend_res.c         $(GENERATED) | dirs
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD_DIR)/header_data.o:         $(HEADER_DATA_C) $(HEADER_DATA_H) | dirs
@@ -164,6 +168,7 @@ clean:
 # TESTS
 # -----------------------------------------------------------------------------
 TEST_DIR         := src/test
+TEST_CMS         := $(BIN_DIR)/test_cms
 TEST_BIN         := $(BIN_DIR)/test_ixxc
 TEST_RING_BUF    := $(BIN_DIR)/test_ring_buffer
 TEST_CONST_BIN   := $(BIN_DIR)/test_constant_time
@@ -187,11 +192,16 @@ $(TEST_MTH_BIN): $(TEST_DIR)/test_meme_types.c | dirs
 $(TEST_LOG_BIN): $(TEST_DIR)/test_log_file.c | dirs
 	$(CC) $(TOOL_CFLAGS) $< -o $@
 
+$(TEST_CMS): $(TEST_DIR)/test_cms.c $(SRC_DIR)/frontend_res.c | dirs
+	$(CC) $(TEST_CFLAGS) $^ -o $@
+
 $(TEST_HTTP_PARSER): $(TEST_DIR)/test_http_parser.c $(SRC_DIR)/http_parser.c | dirs
 	$(CC) $(TOOL_CFLAGS) $< -o $@
 
 .PHONY: test
-test: $(TEST_CONST_BIN) $(TEST_BIN) $(TEST_MTH_BIN) $(TEST_RING_BUF) $(TEST_LOG_BIN) $(TEST_HTTP_PARSER)
+test: $(TEST_CONST_BIN) $(TEST_BIN) $(TEST_MTH_BIN) $(TEST_RING_BUF) $(TEST_LOG_BIN) $(TEST_HTTP_PARSER) $(TEST_CMS)
+	@echo "Running test_cms..."
+	@$(TEST_CMS)
 	@echo "Running ring buffer test..."
 	@$(TEST_RING_BUF)
 	@echo "Running test_meme_types_handler..."
