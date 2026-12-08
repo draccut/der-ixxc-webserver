@@ -43,7 +43,6 @@ int main(void)
     #if USE_SSL
     SSL_CTX *ctx = create_ssl_ctx_ixxc();
     if (!ctx) {
-        ixxc_cleanup_endpoints();
         return 1;
     }
     #endif
@@ -52,7 +51,6 @@ int main(void)
         #if USE_SSL
         SSL_CTX_free(ctx);
         #endif
-        ixxc_cleanup_endpoints();
         return 1;
     }
     printf("Server gestartet %s:%d (%s)\n",
@@ -65,7 +63,6 @@ int main(void)
         #if USE_SSL
         SSL_CTX_free(ctx);
         #endif
-        ixxc_cleanup_endpoints();
         return 1;
     }
     pid_t logger_pid = bootstrap_children_ixxc(sfd

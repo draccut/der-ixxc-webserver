@@ -1,4 +1,4 @@
-#define _POSIX_C_SOURCE 200809L
+#include "../../header/prod/path_crawler.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -12,11 +12,13 @@
 #define PATH_EXPORT_FILE "build/generated/endpoint_list.h"
 
 #if __has_include("build/example/endpoints.h")
-    #define PATH_DIR_LIST  "build/example/dir_endpoints.h"
-    #define PATH_FILE_LIST "build/example/endpoints.h"
+    #define PATH_DIR_LIST   "build/example/dir_endpoints.h"
+    #define PATH_FILE_LIST  "build/example/endpoints.h"
+    #define PATH_PROXY_LIST "build/example/proxy_endpoint.h"
 #else
-    #define PATH_DIR_LIST  "../frontends/dir_endpoints.h"
-    #define PATH_FILE_LIST "../frontends/endpoint_list.h"
+    #define PATH_DIR_LIST   "../frontends/dir_endpoints.h"
+    #define PATH_FILE_LIST  "../frontends/endpoint_list.h"
+    #define PATH_PROXY_LIST "../frontends/proxy_endpoint.h"
 #endif
 
 #pragma pack(push, 1)
@@ -34,7 +36,9 @@ static RawEntry file_rawMappingHeaders[] = {
     #include PATH_FILE_LIST
 };
 
-#include "../../header/prod/path_walk.h"
+static RawEntry proxy_rawMappingHeader[] = {
+    #include PATH_PROXY_LIST
+};
 
 typedef struct {
     char *host_path;
@@ -80,6 +84,17 @@ static void entry_vec_free(EntryVec *v)
     free(v->data);
     v->data = NULL;
     v->len = v->capacity = 0;
+}
+
+static char *strdup(char *string)
+{
+    if (string == NULL) {
+        return NULL;
+    }
+    size_t length = strlen(string) + 1;
+    char *resstr = malloc(length);
+    snprintf(resstr, length, "%s", string);
+    return resstr;
 }
 
 static int contains_substring(const char *str, const char *sub)
@@ -184,6 +199,10 @@ static void write_to_output_file(char **strings, size_t count)
 {
     const char *output_file = PATH_EXPORT_FILE;
     FILE *fp = fopen(output_file, "w");
+    if (!fp) {
+        fprintf(stderr, "Cannot open output file '%s': %s\n", output_file, strerror(errno));
+        return;
+    }
     for (size_t i = 0; i < count; i++) {
         if (strings[i] != NULL) {
             if (fprintf(fp, "%s", strings[i]) < 0) {
@@ -191,22 +210,25 @@ static void write_to_output_file(char **strings, size_t count)
             }
         }
     }
+    fclose(fp);
 }
 
 static void print_entries_formatted(const EntryVec *v, const char *base_url)
 {
     char **buf = malloc(sizeof(char *) * v->len);
     for (size_t i = 0; i < v->len; i++) {
-        buf[i] = malloc(0x2000);
+        buf[i] = malloc(0x3000);
         if (base_url != NULL) {
-            snprintf(buf[i], 0x2000, "{\"%s\", \"%s%s\", 0, 0, 0},\n",
+            snprintf(buf[i], 0x3000, "{\"%s\", \"%s%s\", \"NOSTRING\", 0, 0, 0},\n",
                      v->data[i].host_path,
                      base_url,
-                     v->data[i].endpoint);
+                     v->data[i].endpoint
+                    );
         } else {
-            snprintf(buf[i], 0x2000, "{\"%s\", \"%s\", 0, 0, 0},\n",
+            snprintf(buf[i], 0x3000, "{\"%s\", \"%s\", \"NOSTRING\", 0, 0, 0},\n",
                      v->data[i].host_path,
-                     v->data[i].endpoint);
+                     v->data[i].endpoint
+                    );
         }
     }
     write_to_output_file(buf, v->len);
@@ -267,9 +289,9 @@ static int entry_vec_merge_into(EntryVec *dest, EntryVec **srcs, size_t count, c
     return 0;
 }
 
-static void build_crawled_paths(size_t n_dirs, size_t n_files)
+static void build_crawled_paths(size_t n_dirs, size_t n_files, size_t n_proxy)
 {
-    size_t total = n_dirs + n_files;
+    size_t total = n_dirs + n_files + n_proxy;
     if (total == 0) return;
     EntryVec **partials = calloc(total, sizeof(EntryVec *));
     char    **base_urls = calloc(total, sizeof(char *));
@@ -294,6 +316,15 @@ static void build_crawled_paths(size_t n_dirs, size_t n_files)
         base_urls[n_dirs + i] = NULL;
     }
     free(file_vecs);
+    EntryVec *proxy_vecs = file_raw_entries_to_entryvecs(proxy_rawMappingHeader, n_proxy);
+    for (size_t i = 0; i < n_proxy; i++) {
+        size_t idx = n_dirs + n_files + i;
+        partials[idx] = malloc(sizeof(EntryVec));
+        if (!partials[idx]) continue;
+        *partials[idx] = proxy_vecs[i];
+        base_urls[idx] = NULL;          // bei Bedarf hier eine Base-URL setzen
+    }
+    free(proxy_vecs);
     EntryVec merged;
     if (entry_vec_merge_into(&merged, partials, total, base_urls) != 0) {
         fprintf(stderr, "build_crawled_paths: merge failed\n");
@@ -315,29 +346,31 @@ int main(void)
 {
     size_t n_dirs  = sizeof(dir_rawMappingHeaders)  / sizeof(dir_rawMappingHeaders[0]);
     size_t n_files = sizeof(file_rawMappingHeaders) / sizeof(file_rawMappingHeaders[0]);
+    size_t n_proxy = sizeof(proxy_rawMappingHeader) / sizeof(proxy_rawMappingHeader[0]);
     for (size_t i = 0; i < n_files; ++i) {
-        size_t len;
-        len = strlen(file_rawMappingHeaders[i].host_path);
-        if (len > 0xC00) len = 0xC00;
+        size_t len = strlen(file_rawMappingHeaders[i].host_path);
+        if (len > 0xFFF) len = 0xFFF;
         file_rawMappingHeaders[i].host_path[len] = '\0';
         len = strlen(file_rawMappingHeaders[i].endpoint);
         if (len > 0xFFF) len = 0xFFF;
         file_rawMappingHeaders[i].endpoint[len] = '\0';
     }
     for (size_t i = 0; i < n_dirs; ++i) {
-        size_t len;
-        len = strlen(dir_rawMappingHeaders[i].host_path);
-        if (len > 0xC00) len = 0xC00;
+        size_t len = strlen(dir_rawMappingHeaders[i].host_path);
+        if (len > 0xFFF) len = 0xFFF;
         dir_rawMappingHeaders[i].host_path[len] = '\0';
         len = strlen(dir_rawMappingHeaders[i].endpoint);
         if (len > 0xFFF) len = 0xFFF;
         dir_rawMappingHeaders[i].endpoint[len] = '\0';
     }
-    build_crawled_paths(n_dirs, n_files);
-    char **source = malloc(100000 * sizeof(char *));
-    char **endpoint = malloc(100000 * sizeof(char *));
-    size_t index = 0;
-    const char path_html[] = "/dat/Multidedia/musik_server_data/public";
-    build_html_by_walk(path_html, source, endpoint, &index);
+    for (size_t i = 0; i < n_proxy; ++i) {
+        size_t len = strlen(proxy_rawMappingHeader[i].host_path);
+        if (len > 0xFFF) len = 0xFFF;
+        proxy_rawMappingHeader[i].host_path[len] = '\0';
+        len = strlen(proxy_rawMappingHeader[i].endpoint);
+        if (len > 0xFFF) len = 0xFFF;
+        proxy_rawMappingHeader[i].endpoint[len] = '\0';
+    }
+    build_crawled_paths(n_dirs, n_files, n_proxy);
     return 0;
 }

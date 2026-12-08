@@ -174,6 +174,9 @@ static void write_c_file(const char *path, size_t starts[], size_t lengths[], si
     unsigned char buf[BUFFER_CAP];
     size_t global_count = 0;
     for (size_t i = 0; i < IXXC_ENDPOINTS_COUNT; ++i) {
+        if (!(IXXC_ENDPOINTS[i].kind_of_entry == ENDPOINT_TYPE_FILE)) {
+            continue;
+        }
         FILE *in = fopen(IXXC_ENDPOINTS[i].source_file_path, "rb");
         if (!in) { perror("fopen input"); fclose(c); exit(EXIT_FAILURE); }
         size_t r;
@@ -189,12 +192,18 @@ static void write_c_file(const char *path, size_t starts[], size_t lengths[], si
     fprintf(c, "\n};\n\n");
     fprintf(c, "const size_t html_starts[%zu] = { ", IXXC_ENDPOINTS_COUNT);
     for (size_t i = 0; i < IXXC_ENDPOINTS_COUNT; ++i) {
+        if (!(IXXC_ENDPOINTS[i].kind_of_entry == ENDPOINT_TYPE_FILE)) {
+            continue;
+        }
         fprintf(c, "%zu", starts[i]);
         if (i + 1 < IXXC_ENDPOINTS_COUNT) fprintf(c, ", ");
     }
     fprintf(c, " };\n");
     fprintf(c, "const size_t html_lengths[%zu] = { ", IXXC_ENDPOINTS_COUNT);
     for (size_t i = 0; i < IXXC_ENDPOINTS_COUNT; ++i) {
+        if (!(IXXC_ENDPOINTS[i].kind_of_entry == ENDPOINT_TYPE_FILE)) {
+            continue;
+        }
         fprintf(c, "%zu", lengths[i]);
         if (i + 1 < IXXC_ENDPOINTS_COUNT) fprintf(c, ", ");
     }
@@ -232,13 +241,15 @@ int main(void)
         return EXIT_FAILURE;
     }
     for (size_t i = 0; i < (size_t)IXXC_ENDPOINTS_COUNT; ++i) {
-        if (IXXC_ENDPOINTS[i].zero_dir_one_file == 0) {
+        if (!(IXXC_ENDPOINTS[i].kind_of_entry == ENDPOINT_TYPE_FILE)) {
+            IXXC_Archieved_File_Sizes[i] = 0;
+            html_lengths[i] = 0;
+            html_starts[i]  = html_total;
             continue;
         }
         size_t l = file_len(IXXC_ENDPOINTS[i].source_file_path);
         if (l == (size_t)-1) {
-            fprintf(stderr, "Fehler: kann '%s' nicht lesen\n",
-                    IXXC_ENDPOINTS[i].source_file_path);
+            fprintf(stderr, "Fehler: kann '%s' nicht lesen\n", IXXC_ENDPOINTS[i].source_file_path);
             return EXIT_FAILURE;
         }
         IXXC_Archieved_File_Sizes[i] = l;
@@ -254,15 +265,14 @@ int main(void)
             fprintf(stderr, "Header %zu fehlt\n", i);
             return EXIT_FAILURE;
         }
-        if (http_header_lengths[i] == 0)
+        if (http_header_lengths[i] == 0) {
             http_header_lengths[i] = strlen(header_buffer[i]);
+        }
         hdr_starts[i] = hdr_total;
         hdr_total    += http_header_lengths[i];
     }
     for (size_t i = 0; i < (size_t)IXXC_ENDPOINTS_COUNT; ++i) {
-        printf("=== header[%zu] (%zu bytes) ===\n%.*s\n\n",
-               i, http_header_lengths[i],
-               (int)http_header_lengths[i], header_buffer[i]);
+        printf("=== header[%zu] (%zu bytes) ===\n%.*s\n\n", i, http_header_lengths[i], (int)http_header_lengths[i], header_buffer[i]);
     }
     write_header_data_h(out_h_header, http_header_lengths, hdr_total);
     write_header_data_c(out_c_header, header_buffer, http_header_lengths, hdr_starts, hdr_total);
@@ -276,6 +286,5 @@ int main(void)
     free(http_header_lengths);
     free(IXXC_Archieved_File_Sizes);
     IXXC_Archieved_File_Sizes = NULL;
-    ixxc_cleanup_endpoints();
     return EXIT_SUCCESS;
 }

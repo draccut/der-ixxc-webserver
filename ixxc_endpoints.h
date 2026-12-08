@@ -9,6 +9,14 @@
 #include <sys/stat.h>
 #include <errno.h>
 
+#define LINUX_STANDARD_PAGE 0x1000
+
+typedef enum {
+    ENDPOINT_TYPE_FILE,
+    ENDPOINT_TYPE_PROXY,
+    ENDPOINT_TYPE_NULL,
+} ConfigEndpointTypes;
+
 /*
  * This is a web server and something like a tar archive in one.
  * When compiled, it runs with the frontend in the .rodata segment on every
@@ -20,12 +28,13 @@
  */
 #pragma pack(push, 1)
 typedef struct {
-    char source_file_path[0xC00];
-    char endpoint[0x1000];
+    char source_file_path[LINUX_STANDARD_PAGE];
+    char endpoint[LINUX_STANDARD_PAGE];
+    char maskvec[LINUX_STANDARD_PAGE];
     size_t len_endpoint;
     size_t len_source_file_path;
-    int zero_dir_one_file;
-} __attribute__((aligned(0x2000))) IXXC_Endpoint;
+    int kind_of_entry;
+} __attribute__((aligned(LINUX_STANDARD_PAGE * 4))) IXXC_Endpoint;
 #pragma pack(pop)
 
 static IXXC_Endpoint IXXC_ENDPOINTS[] = {
@@ -36,27 +45,13 @@ static IXXC_Endpoint IXXC_ENDPOINTS[] = {
     #endif
 };
 
+static const int IS_PROXY_ENABLE = 1;
 static const size_t IXXC_ENDPOINTS_COUNT = sizeof(IXXC_ENDPOINTS) / sizeof(IXXC_ENDPOINTS[0]);
-static const size_t MASKU_64BITXORGATTER = 0x200;
-static const size_t CCC_CMP_MASK_LEN = 0x1000;
-static char **orig_strings = NULL;
+static const size_t MASKU_64BITXORGATTER = LINUX_STANDARD_PAGE / sizeof(uint64_t);
+static const size_t CCC_CMP_MASK_LEN = LINUX_STANDARD_PAGE;
 static size_t max_global_path_len = 0;
 
-static inline void ixxc_cleanup_endpoints(void)
-{
-    if (orig_strings != NULL) {
-        for (size_t i = 0; i < IXXC_ENDPOINTS_COUNT; ++i) {
-            if (orig_strings[i] != NULL) {
-                free(orig_strings[i]);
-                orig_strings[i] = NULL;
-            }
-        }
-        free(orig_strings);
-        orig_strings = NULL;
-    }
-}
-
-static inline void print_endpoint_list(void) 
+static inline void print_endpoint_list(void)
 {
     printf("%s\n", "==============  = ENDPOINT LIST   ===================");
     for (size_t i = 0; i < IXXC_ENDPOINTS_COUNT; ++i) {
@@ -74,57 +69,46 @@ static inline void print_endpoint_list(void)
  */
 static inline void scale_up_endpoint_buffer(void)
 {
-    orig_strings = malloc(IXXC_ENDPOINTS_COUNT * sizeof(char *));
-    if (orig_strings == NULL) {
-        perror("malloc orig_strings");
-        exit(1);
-    }
     for (size_t i = 0; i < IXXC_ENDPOINTS_COUNT; ++i) {
         size_t orig_len = IXXC_ENDPOINTS[i].len_endpoint;
-        orig_strings[i] = malloc(orig_len + 1);
-        if (orig_strings[i] == NULL) {
+        char *orig_strings = malloc(orig_len + 1);
+        if (orig_strings == NULL) {
             perror("malloc orig_strings[i]");
             exit(1);
         }
-        memcpy(orig_strings[i], IXXC_ENDPOINTS[i].endpoint, orig_len);
-        orig_strings[i][orig_len] = '\0';
-        char *padded = malloc(0x1000);
+        memcpy(orig_strings, IXXC_ENDPOINTS[i].endpoint, orig_len);
+        if (IXXC_ENDPOINTS[i].kind_of_entry == ENDPOINT_TYPE_PROXY) {
+            memset(IXXC_ENDPOINTS[i].maskvec, 0xFF, orig_len);
+            memset(IXXC_ENDPOINTS[i].maskvec + orig_len, 0, LINUX_STANDARD_PAGE - orig_len);
+        } else {
+            memset(IXXC_ENDPOINTS[i].maskvec, 0xFF, LINUX_STANDARD_PAGE);
+        }
+        orig_strings[orig_len] = '\0';
+        char *padded = malloc(LINUX_STANDARD_PAGE);
         if (padded == NULL) {
             perror("malloc padded");
             exit(1);
         }
         volatile char *vp = (volatile char *)padded;
-        for (size_t j = 0; j < 0x1000; ++j) {
+        for (size_t j = 0; j < LINUX_STANDARD_PAGE; ++j) {
             vp[j] = '\0';
         }
-        memcpy(padded, orig_strings[i], orig_len);
-        memcpy(IXXC_ENDPOINTS[i].endpoint, padded, 0x1000);
+        memcpy(padded, orig_strings, orig_len);
+        memcpy(IXXC_ENDPOINTS[i].endpoint, padded, LINUX_STANDARD_PAGE);
         free(padded);
+        free(orig_strings);
     }
 }
 
-/*
- * return 0 if path is a directory
- * return 1 if path is a file
- */
-static inline int check_path_is_file(const char *path)
+static inline ConfigEndpointTypes check_routing_type_conf(const char *path)
 {
-    struct stat st;
     if (path == NULL || *path == '\0') {
-        errno = EINVAL;
-        return -1;
+        return ENDPOINT_TYPE_NULL;
     }
-    if (stat(path, &st) != 0) {
-        return -1;
+    if (strncmp(path, "http://", 7) == 0 || strncmp(path, "https://", 8) == 0) {
+        return ENDPOINT_TYPE_PROXY;
     }
-    if (S_ISDIR(st.st_mode)) {
-        return 0;
-    }
-    if (S_ISREG(st.st_mode)) {
-        return 1;
-    }
-    errno = EINVAL;
-    return -1;
+    return ENDPOINT_TYPE_FILE;
 }
 
 /*
@@ -132,17 +116,19 @@ static inline int check_path_is_file(const char *path)
  * CCC_CMP_MASK_LEN     is the value in bytes and not in 64-bit blocks.
  * These values are important for the constant-time dispatcher in the server file.
  */
-static inline void ixxc_init_endpoints(void) 
+static inline void ixxc_init_endpoints(void)
 {
     for (size_t i = 0; i < IXXC_ENDPOINTS_COUNT; ++i) {
-        if (IXXC_ENDPOINTS[i].len_endpoint == 0) {
-            IXXC_ENDPOINTS[i].len_endpoint = strlen(IXXC_ENDPOINTS[i].endpoint);
-            IXXC_ENDPOINTS[i].len_source_file_path = strlen(IXXC_ENDPOINTS[i].source_file_path);
-            int res_check = check_path_is_file(IXXC_ENDPOINTS[i].source_file_path);
-            IXXC_ENDPOINTS[i].zero_dir_one_file = res_check;
-            if ((IXXC_ENDPOINTS[i].len_source_file_path > max_global_path_len) && (IXXC_ENDPOINTS[i].len_source_file_path < 0xC00)) {
-                max_global_path_len = IXXC_ENDPOINTS[i].len_source_file_path;
-            }
+        IXXC_ENDPOINTS[i].len_endpoint = strlen(IXXC_ENDPOINTS[i].endpoint);
+        IXXC_ENDPOINTS[i].len_source_file_path = strlen(IXXC_ENDPOINTS[i].source_file_path);
+        ConfigEndpointTypes res_check = check_routing_type_conf(IXXC_ENDPOINTS[i].source_file_path);
+        IXXC_ENDPOINTS[i].kind_of_entry = res_check;
+        if (IXXC_ENDPOINTS[i].len_source_file_path > max_global_path_len && IXXC_ENDPOINTS[i].len_source_file_path < LINUX_STANDARD_PAGE) {
+            max_global_path_len = IXXC_ENDPOINTS[i].len_source_file_path;
+        }
+        if (max_global_path_len > 0xFFF) {
+            perror("ERROR: endpoint too long");
+            exit(1);
         }
     }
     print_endpoint_list();

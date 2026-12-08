@@ -227,7 +227,6 @@ int parent_supervise_and_wait_ixxc(int sfd, pid_t logger_pid
     reap_all_children_ixxc(logger_pid, worker_pids);
     close(sfd);
     cleanup_shared_log();
-    ixxc_cleanup_endpoints();
     printf("[ixxc_server] alle Ressourcen frei. Ende.\n");
     return 0;
 }

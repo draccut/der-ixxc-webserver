@@ -1,6 +1,8 @@
 #ifndef PATH_WALK_H
 #define PATH_WALK_H
 
+#include <stdint.h>
+
 #ifndef LSTAT_NOT_ENABLE
 #define _POSIX_C_SOURCE 200809L
 #endif
@@ -18,8 +20,10 @@
 #include <ctype.h>
 #include <errno.h>
 
-#define WALK_ENTRY_PATH_MAX 0x200
-#define WALK_ENTRY_NAME_MAX 0x100
+#define WALK_ENTRY_PATH_MAX 0x1000
+#define WALK_ENTRY_NAME_MAX 0x1000
+
+#define PATH_MAX 0x1000
 
 typedef int (*walk_fn_t)(int argc, char **argv);
 
@@ -52,7 +56,5 @@ typedef struct {
     size_t len;
     size_t capacity;
 } WalkTable;
-
-void build_html_by_walk(const char *path_html, char **source, char **endpoint, size_t *index);
 
 #endif

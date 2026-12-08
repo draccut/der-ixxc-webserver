@@ -13,6 +13,8 @@
 #define IS_BIG_ENDIAN 0
 #endif
 
+// #define PREFIX_ROUTING
+
 /*
  * Constant-time comparison of two buffers.
  *
@@ -29,8 +31,13 @@
  * depend on the data.
  */
 __attribute__((noinline, optimize("O0")))
-int constant_time_compare(const char *input, size_t input_len, const char *compare_to)
+int constant_time_compare(const char *input, size_t input_len, const char *compare_to, const char *andgattervec)
 {
+    #ifdef PREFIX_ROUTING
+    const uint64_t *mask = (const uint64_t *)andgattervec;
+    #else
+    (void)andgattervec;
+    #endif
     if (!input || input_len > 0xFFF) {
         input_len = 0;
     }
@@ -43,8 +50,13 @@ int constant_time_compare(const char *input, size_t input_len, const char *compa
     const uint64_t *a = (const uint64_t *)input_page;
     const uint64_t *b = (const uint64_t *)compare_to;
     for (size_t i = 0; i < MASKU_64BITXORGATTER; ++i) {
+        #ifdef PREFIX_ROUTING
+        volatile uint64_t va = a[i] & mask[i];
+        volatile uint64_t vb = b[i] & mask[i];
+        #else
         volatile uint64_t va = a[i];
         volatile uint64_t vb = b[i];
+        #endif
         #if !IS_BIG_ENDIAN
         va = __builtin_bswap64(va);
         vb = __builtin_bswap64(vb);

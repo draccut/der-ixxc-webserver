@@ -17,9 +17,21 @@ uint64_t get_time_ns(void)
     return (uint64_t)ts.tv_sec * 1000000000ULL + ts.tv_nsec;
 }
 
+char *strdup(char *str)
+{
+    size_t len = 0;
+    char *res = malloc(len);
+    memcpy(res, str, len);
+    return res;
+}
+
 int main(void)
 {
     printf("Initialisiere Endpunkte ...\n");
+    char **orig_strings = malloc(IXXC_ENDPOINTS_COUNT * sizeof(char *));
+    for (size_t i = 0; i < IXXC_ENDPOINTS_COUNT; ++i) {
+        orig_strings[i] = strdup(IXXC_ENDPOINTS[i].endpoint);
+    }
     ixxc_init_endpoints();
     printf("\nStarte Zeitmessung: 10.000 Vergleiche für jedes Endpunkt-Paar.\n");
     const int N_RUNS = 10000;
@@ -35,8 +47,9 @@ int main(void)
                 const char *input      = orig_strings[j];
                 size_t      input_len  = strlen(orig_strings[j]);
                 const char *compare_to = IXXC_ENDPOINTS[i].endpoint;
+                const char *mask = IXXC_ENDPOINTS[i].maskvec;
                 uint64_t start = get_time_ns();
-                volatile int res = constant_time_compare(input, input_len, compare_to);
+                volatile int res = constant_time_compare(input, input_len, compare_to, mask);
                 (void)res;
                 uint64_t end = get_time_ns();
                 times[i][j] += (end - start);
@@ -67,5 +80,9 @@ int main(void)
     }
     printf("min result: %d  value %.2f ns\n", min_res, min_avg);
     printf("max result: %d  value %.2f ns\n", max_res, max_avg);
+    for (size_t i = 0; i < IXXC_ENDPOINTS_COUNT; ++i) {
+         free(orig_strings[i]);
+    }
+    free(orig_strings);
     return 0;
 }

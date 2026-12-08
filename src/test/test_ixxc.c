@@ -271,6 +271,9 @@ static int check_all_local_files(size_t *missing_count)
     size_t n = IXXC_ENDPOINTS_COUNT;
     int missing = 0;
     for (size_t i = 0; i < n; ++i) {
+        if (!(IXXC_ENDPOINTS[i].kind_of_entry == ENDPOINT_TYPE_FILE)) {
+            continue;
+        }
         const char *path = IXXC_ENDPOINTS[i].source_file_path;
         if (path == NULL || access(path, R_OK) != 0) {
             printf(COLOR_RED "[MISSING]" COLOR_RESET " %s\n", path ? path : "(null)");
@@ -296,6 +299,7 @@ static int check_all_local_files(size_t *missing_count)
 int main(void)
 {
     printf("start test\n");
+    ixxc_init_endpoints();
     size_t missing = 0;
     if (check_all_local_files(&missing) > 0) {
         fprintf(stderr, "%zu local files are missing. Aborting.\n", missing);
@@ -315,10 +319,13 @@ int main(void)
     }
     printf("\nLoading local files...\n");
     for (size_t i = 0; i < n; ++i) {
+        if (!(IXXC_ENDPOINTS[i].kind_of_entry == ENDPOINT_TYPE_FILE)) {
+            continue;
+        }
         const char *path = IXXC_ENDPOINTS[i].source_file_path;
         char ep_path[0x1000];
         extract_path_from_endpoint(IXXC_ENDPOINTS[i].endpoint, ep_path, sizeof(ep_path));
-        char name[0x200];
+        char name[0x2000];
         basename_from_path(ep_path, name, sizeof(name));
         if (name[0] == '\0') {
             strncpy(name, "index", sizeof(name) - 1);
@@ -335,6 +342,9 @@ int main(void)
     printf("\nFetch from server...\n");
     curl_global_init(CURL_GLOBAL_DEFAULT);
     for (size_t i = 0; i < n; ++i) {
+        if (!(IXXC_ENDPOINTS[i].kind_of_entry == ENDPOINT_TYPE_FILE)) {
+            continue;
+        }
         char ep_path[0x1000];
         extract_path_from_endpoint(IXXC_ENDPOINTS[i].endpoint, ep_path, sizeof(ep_path));
         char url[0x2000];
@@ -356,6 +366,9 @@ int main(void)
     printf("\nXOR-Comparison results:\n");
     int mismatches = 0;
     for (size_t i = 0; i < n; ++i) {
+        if (!(IXXC_ENDPOINTS[i].kind_of_entry == ENDPOINT_TYPE_FILE)) {
+            continue;
+        }
         const char *name = names[i] ? names[i] : "?";
         int equal = 0;
         if (local_files[i].data && remote_files[i].data) {
@@ -371,6 +384,9 @@ int main(void)
         }
     }
     for (size_t i = 0; i < n; ++i) {
+        if (!(IXXC_ENDPOINTS[i].kind_of_entry == ENDPOINT_TYPE_FILE)) {
+            continue;
+        }
         free(local_files[i].data);
         free(remote_files[i].data);
         free(names[i]);
