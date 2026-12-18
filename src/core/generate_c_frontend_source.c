@@ -271,9 +271,6 @@ int main(void)
         hdr_starts[i] = hdr_total;
         hdr_total    += http_header_lengths[i];
     }
-    for (size_t i = 0; i < (size_t)IXXC_ENDPOINTS_COUNT; ++i) {
-        printf("=== header[%zu] (%zu bytes) ===\n%.*s\n\n", i, http_header_lengths[i], (int)http_header_lengths[i], header_buffer[i]);
-    }
     write_header_data_h(out_h_header, http_header_lengths, hdr_total);
     write_header_data_c(out_c_header, header_buffer, http_header_lengths, hdr_starts, hdr_total);
     write_header_file(out_h, html_lengths, html_total);

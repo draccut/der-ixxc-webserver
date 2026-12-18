@@ -4,6 +4,7 @@
 #include "../../header/prod/socket.h"
 #include "../../header/prod/connection.h"
 #include "../../header/prod/meme_types_handler.h"
+#include "../../header/prod/pidfile.h"
 
 const char LOG_FILE[] = "ixxc.log";
 
@@ -25,6 +26,10 @@ static int open_log_fd(const char *path)
 
 int main(void)
 {
+    if (pidfile_create() == -1) {
+        perror("pidfile_create");
+        return EXIT_FAILURE;
+    }
     ixxc_init_endpoints();
     if (NR_OF_ENDPOINTS != IXXC_ENDPOINTS_COUNT) {
         fprintf(stderr, "NR_OF_ENDPOINTS != IXXC_ENDPOINTS_COUNT\n");
@@ -78,5 +83,9 @@ int main(void)
     #if USE_SSL
     SSL_CTX_free(ctx);
     #endif
+    if (pidfile_remove() == -1) {
+        perror("pidfile_remove");
+        return EXIT_FAILURE;
+    }
     return rc;
 }

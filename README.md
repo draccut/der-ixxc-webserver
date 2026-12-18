@@ -48,3 +48,4 @@ is to strictly separate file access from network access.
 Every request is copied into a fixed-size buffer, with a maximum size of one page (**0x1000** bytes).
 Before that, the page is overwritten once more with 0x0. Both empty URLs and URLs that are too long (**0x1000** bytes or more) 
 are padded or cut to the same length. The server compares this fixed-size buffer against every allowed endpoint using XOR operations over the whole page. 
+

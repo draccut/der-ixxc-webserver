@@ -31,8 +31,8 @@
 #include "../../build/generated/html_data.h"
 #include "../../build/generated/header_data.h"
 
-// #define USE_HTTP
-// #define USE_ONLY_LOCALHOST
+#define USE_HTTP
+#define USE_ONLY_LOCALHOST
 
 #ifdef USE_HTTP
     #define PORT 8080

@@ -47,9 +47,8 @@ int main(void)
                 const char *input      = orig_strings[j];
                 size_t      input_len  = strlen(orig_strings[j]);
                 const char *compare_to = IXXC_ENDPOINTS[i].endpoint;
-                const char *mask = IXXC_ENDPOINTS[i].maskvec;
                 uint64_t start = get_time_ns();
-                volatile int res = constant_time_compare(input, input_len, compare_to, mask);
+                volatile int res = constant_time_compare(input, input_len, compare_to);
                 (void)res;
                 uint64_t end = get_time_ns();
                 times[i][j] += (end - start);

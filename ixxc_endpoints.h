@@ -1,6 +1,8 @@
 #ifndef IXXC_ENDPOINTS_H
 #define IXXC_ENDPOINTS_H
 
+#include "build/conf/global.h"
+
 #include <stddef.h>
 #include <string.h>
 #include <stdlib.h>
@@ -10,6 +12,7 @@
 #include <errno.h>
 
 #define LINUX_STANDARD_PAGE 0x1000
+#define DOMAIN_MAX_LENGTH 0x100
 
 typedef enum {
     ENDPOINT_TYPE_FILE,
@@ -30,7 +33,8 @@ typedef enum {
 typedef struct {
     char source_file_path[LINUX_STANDARD_PAGE];
     char endpoint[LINUX_STANDARD_PAGE];
-    char maskvec[LINUX_STANDARD_PAGE];
+    char domain[DOMAIN_MAX_LENGTH];
+    size_t index_domain;
     size_t len_endpoint;
     size_t len_source_file_path;
     int kind_of_entry;
@@ -77,12 +81,6 @@ static inline void scale_up_endpoint_buffer(void)
             exit(1);
         }
         memcpy(orig_strings, IXXC_ENDPOINTS[i].endpoint, orig_len);
-        if (IXXC_ENDPOINTS[i].kind_of_entry == ENDPOINT_TYPE_PROXY) {
-            memset(IXXC_ENDPOINTS[i].maskvec, 0xFF, orig_len);
-            memset(IXXC_ENDPOINTS[i].maskvec + orig_len, 0, LINUX_STANDARD_PAGE - orig_len);
-        } else {
-            memset(IXXC_ENDPOINTS[i].maskvec, 0xFF, LINUX_STANDARD_PAGE);
-        }
         orig_strings[orig_len] = '\0';
         char *padded = malloc(LINUX_STANDARD_PAGE);
         if (padded == NULL) {
@@ -112,6 +110,28 @@ static inline ConfigEndpointTypes check_routing_type_conf(const char *path)
 }
 
 /*
+ * Look up a domain string in IXXC_ROUTET_DOMAINS
+ *
+ * @param domain  Domain to search for (e.g. "ixxc.de")
+ * @return        Index of the domain on success,
+ *                0 if not found
+ *                in routing, this applies to all domains
+ *                as a wildcard
+ */
+static inline size_t find_domain_index(const char *domain)
+{
+    if (!domain) {
+        return 0;
+    }
+    for (size_t i = 0; i < NR_OF_POSSIBLE_ROUTABLE_DOMAINS; i++) {
+        if (strcmp(domain, IXXC_ROUTET_DOMAINS[i]) == 0) {
+            return i;
+        }
+    }
+    return 0;
+}
+
+/*
  * MASKU_64BITXORGATTER is the number of uint64_t = 64-bit = 8-byte blocks.
  * CCC_CMP_MASK_LEN     is the value in bytes and not in 64-bit blocks.
  * These values are important for the constant-time dispatcher in the server file.
@@ -121,6 +141,7 @@ static inline void ixxc_init_endpoints(void)
     for (size_t i = 0; i < IXXC_ENDPOINTS_COUNT; ++i) {
         IXXC_ENDPOINTS[i].len_endpoint = strlen(IXXC_ENDPOINTS[i].endpoint);
         IXXC_ENDPOINTS[i].len_source_file_path = strlen(IXXC_ENDPOINTS[i].source_file_path);
+        IXXC_ENDPOINTS[i].index_domain = find_domain_index(IXXC_ENDPOINTS[i].domain);
         ConfigEndpointTypes res_check = check_routing_type_conf(IXXC_ENDPOINTS[i].source_file_path);
         IXXC_ENDPOINTS[i].kind_of_entry = res_check;
         if (IXXC_ENDPOINTS[i].len_source_file_path > max_global_path_len && IXXC_ENDPOINTS[i].len_source_file_path < LINUX_STANDARD_PAGE) {
