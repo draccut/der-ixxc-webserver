@@ -1,4 +1,5 @@
 #include "../../header/prod/path_crawler.h"
+#include "../../build/conf/global.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -242,6 +243,90 @@ static void write_to_output_file(char **strings, size_t count)
 }
 
 /*
+ * Prepends a base path to the URI of an HTTP request line.
+ *
+ * Example:
+ *   input:  "GET /howto/asm"
+ *   base:   "/page"
+ *   output: "GET /page/howto/asm"
+ *
+ * The result is written into out
+ * size out_sz
+ * Returns:
+ * 0 on success
+ * -1 on error.
+ */
+static int prepend_base_path(const char *req_line, const char *base_path, char *out, size_t out_sz)
+{
+    const char *sp;
+    const char *uri;
+    const char *rest = "";
+    size_t method_len, base_len, uri_len;
+    int need_slash;
+    if (!req_line || !base_path || !out || out_sz == 0) {
+         return -1;
+    }
+    sp = strchr(req_line, ' ');
+    if (!sp || sp == req_line) {
+        return -1;
+    }
+    method_len = (size_t)(sp - req_line);
+    uri = sp + 1;
+    while (*uri == ' ') {
+        uri++;
+    }
+    if (*uri == '\0') {
+        return -1;
+    }
+    sp = strchr(uri, ' ');
+    if (sp) {
+        uri_len = (size_t)(sp - uri);
+        rest = sp; /* includes leading space */
+    } else {
+        uri_len = strlen(uri);
+    }
+    base_len = strlen(base_path);
+    while (base_len > 0 && base_path[base_len - 1] == '/') {
+        base_len--;
+    }
+    need_slash = 1;
+    if (uri_len > 0 && uri[0] == '/') {
+        need_slash = 0;
+    }
+    if (base_len == 0) {
+        need_slash = 0;
+    }
+    if (method_len + 1 + base_len + (size_t)need_slash + uri_len + strlen(rest) + 1 > out_sz) {
+        return -1;
+    }
+    memcpy(out, req_line, method_len);
+    out[method_len] = ' ';
+    memcpy(out + method_len + 1, base_path, base_len);
+    {
+        char *p = out + method_len + 1 + base_len;
+        if (need_slash) *p++ = '/';
+        memcpy(p, uri, uri_len);
+        p += uri_len;
+        strcpy(p, rest);
+    }
+    return 0;
+}
+
+static void set_base_url_to_endpoints(EntryVec *v)
+{
+    const char *base_url = GC_BASE_URL;
+    if (base_url[0] != '/') {
+        return;
+    }
+    for (size_t i = 0; i < v->len; i++) {
+        char *url = my_strdup(v->data[i].endpoint);
+        free(v->data[i].endpoint);
+        v->data[i].endpoint = malloc(strlen(base_url) + strlen(url) + 1);
+        prepend_base_path(url, base_url, v->data[i].endpoint, strlen(base_url) + strlen(url) + 1);
+    }
+}
+
+/*
  * Format every entry and write the result to PATH_EXPORT_FILE
  */
 static void print_entries_formatted(const EntryVec *v)
@@ -445,6 +530,7 @@ static void build_crawled_paths(size_t n_dirs, size_t n_files, size_t n_proxy)
     if (entry_vec_merge_into(&merged, partials, total, base_urls) != 0) {
         fprintf(stderr, "build_crawled_paths: merge failed\n");
     } else {
+        set_base_url_to_endpoints(&merged);
         print_entries_formatted(&merged);
     }
     for (size_t i = 0; i < total; i++) {

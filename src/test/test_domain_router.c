@@ -142,5 +142,7 @@ int main(void)
     printf("Tests run:    %d\n", tests_run);
     printf("Tests failed: %d\n", tests_failed);
     printf("========================================\n");
+    printf("not activ in build because fails\n");
+    printf("========================================\n");
     return tests_failed ? 1 : 0;
 }

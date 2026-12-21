@@ -335,14 +335,10 @@ void handle_connection_fd(int worker_index, int cfd, struct sockaddr_in *caddr
     int is_http = (strstr(buf, "HTTP/1.1") != NULL || strstr(buf, "HTTP/1.0") != NULL);
     size_t index_endpoint;
     size_t end_buf_index = find_endpoint_length(buf);
-    size_t index_domain = find_domain_to_route_index(buf, end_buf_index);
+    // size_t index_domain = find_domain_to_route_index(buf, end_buf_index);
     for (index_endpoint = 0; index_endpoint < IXXC_ENDPOINTS_COUNT; ++index_endpoint) {
         if (is_http && constant_time_compare(buf, end_buf_index, IXXC_ENDPOINTS[index_endpoint].endpoint) == 0) {
-            if (IXXC_ENDPOINTS[index_endpoint].index_domain == index_domain) {
-                break;
-            } else {
-                continue;
-            }
+            break;
         }
     }
     int is_proxy[4];

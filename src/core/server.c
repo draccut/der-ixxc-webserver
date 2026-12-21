@@ -6,7 +6,7 @@
 #include "../../header/prod/meme_types_handler.h"
 #include "../../header/prod/pidfile.h"
 
-const char LOG_FILE[] = "ixxc.log";
+const char LOG_FILE[] = GC_PATH_LOG_FILE;
 
 static int open_log_fd(const char *path)
 {

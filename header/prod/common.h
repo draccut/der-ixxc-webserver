@@ -30,6 +30,7 @@
 #include "../../ixxc_endpoints.h"
 #include "../../build/generated/html_data.h"
 #include "../../build/generated/header_data.h"
+#include "../../build/conf/global.h"
 
 #define USE_HTTP
 #define USE_ONLY_LOCALHOST
@@ -44,12 +45,12 @@
     #include <openssl/err.h>
 #endif
 
-#define DOMAIN_WEBPAGE "ixxc.de"
+#define DOMAIN_WEBPAGE GC_DOMAIN_WEBPAGE
 
-#define CERT_PATH "/etc/letsencrypt/live/" DOMAIN_WEBPAGE "/fullchain.pem"
-#define KEY_PATH  "/etc/letsencrypt/live/" DOMAIN_WEBPAGE "/privkey.pem"
+#define CERT_PATH GC_PATH_TLS_CERT
+#define KEY_PATH  GC_PATH_TLS_CERT_PRIV
 
-#define DROP_USER              "ixxc"
+#define DROP_USER              GC_USERNAME_PROCESS
 #define MAX_READ               0xFFF
 #define WORKERS                0x4
 #define RING_BUFFER_SIZE       0x100
