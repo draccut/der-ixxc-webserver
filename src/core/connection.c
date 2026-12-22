@@ -2,7 +2,6 @@
 #include "../../header/prod/connection.h"
 #include "../../header/prod/security.h"
 #include "../../header/prod/log.h"
-#include "../../header/prod/meme_types_handler.h"
 #include "../../header/prod/domain_router.h"
 #include "../../header/prod/http_parser.h"
 
@@ -105,7 +104,7 @@ static ssize_t full_read_ssl(SSL *ssl, void *buf, size_t size)
 
 void send_endpoint_ssl(SSL *ssl, size_t idx)
 {
-    if (idx > (size_t)NR_OF_ENDPOINTS) {
+    if (idx >= (size_t)NR_OF_ENDPOINTS) {
         return;
     }
     size_t len = 0;
@@ -128,7 +127,7 @@ void send_endpoint_ssl(SSL *ssl, size_t idx)
 
 void send_endpoint_plain(int fd, size_t idx)
 {
-    if (idx > (size_t)NR_OF_ENDPOINTS) {
+    if (idx >= (size_t)NR_OF_ENDPOINTS) {
         return;
     }
     size_t len = 0;
@@ -335,11 +334,18 @@ void handle_connection_fd(int worker_index, int cfd, struct sockaddr_in *caddr
     int is_http = (strstr(buf, "HTTP/1.1") != NULL || strstr(buf, "HTTP/1.0") != NULL);
     size_t index_endpoint;
     size_t end_buf_index = find_endpoint_length(buf);
-    // size_t index_domain = find_domain_to_route_index(buf, end_buf_index);
     for (index_endpoint = 0; index_endpoint < IXXC_ENDPOINTS_COUNT; ++index_endpoint) {
         if (is_http && constant_time_compare(buf, end_buf_index, IXXC_ENDPOINTS[index_endpoint].endpoint) == 0) {
             break;
         }
+    }
+    if (index_endpoint >= IXXC_ENDPOINTS_COUNT) {
+        #if USE_SSL
+        full_write_ssl(ssl, "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n", 47);
+        #else
+        full_write_fd(cfd, "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n", 47);
+        #endif
+        goto done;
     }
     int is_proxy[4];
     is_proxy[0] = (IXXC_ENDPOINTS[index_endpoint].kind_of_entry == ENDPOINT_TYPE_PROXY);
@@ -360,12 +366,6 @@ void handle_connection_fd(int worker_index, int cfd, struct sockaddr_in *caddr
         #endif
         goto done;
     }
-    #if USE_SSL
-    send_endpoint_ssl(ssl, index_endpoint);
-    #else
-    send_endpoint_plain(cfd, index_endpoint);
-    #endif
-    goto done;
     #if USE_SSL
     send_endpoint_ssl(ssl, index_endpoint);
     #else

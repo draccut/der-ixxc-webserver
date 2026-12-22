@@ -83,15 +83,11 @@ size_t *IXXC_Archieved_File_Sizes = NULL;
 "Server: ixxc/1.2\r\n" \
 "\r\n"
 
-#define IXXC_FORBIDDEN \
-"HTTP/1.1 403 Forbidden\r\n" \
-"Content-Type: text/html; charset=utf-8\r\n" \
-"Content-Length: 68\r\n" \
+#define IXXC_SERVER_HEADER_NOT_FOUND \
+"HTTP/1.1 404 Not Found\r\n" \
+"Content-Length: 0\r\n" \
 "Connection: close\r\n" \
-"Server: ixxc/1.2\r\n" \
-"\r\n" \
-"<h1>ERROR: 403</h1>" \
-"<h1>Forbidden</h1>"
+"\r\n"
 
 /*
  * The header macros contain "%zu" as a placeholder for Content-Length.
@@ -109,12 +105,12 @@ size_t *IXXC_Archieved_File_Sizes = NULL;
 #define IXXC_SERVER_HEADER_CSS_LEN        (sizeof(IXXC_SERVER_HEADER_CSS)       + MAX_UINT64_STR_LEN)
 #define IXXC_SERVER_HEADER_AUDIO_LEN      (sizeof(IXXC_SERVER_HEADER_AUDIO)     + MAX_UINT64_STR_LEN)
 #define IXXC_SERVER_HEADER_VIDEO_LEN      (sizeof(IXXC_SERVER_HEADER_VIDEO)     + MAX_UINT64_STR_LEN)
-#define IXXC_FORBIDDEN_LEN                (sizeof(IXXC_FORBIDDEN))
+#define IXXC_SERVER_HEADER_NOT_FOUND_LEN  (sizeof(IXXC_SERVER_HEADER_NOT_FOUND))
 
 typedef enum {
     MEME_TYPE_DOWNLOAD,
     MEME_TYPE_TEXT,
-    MEME_TYPE_FORBIDDEN,
+    MEME_TYPE_NOT_FOUND,
     MEME_TYPE_WEBP,
     MEME_TYPE_JS,
     MEME_TYPE_CSS,
@@ -163,11 +159,11 @@ static Meme_type_enum_e detect_meme_type(size_t index_endpoint)
     const char *filename;
     const char *dot;
     if (index_endpoint == IXXC_ENDPOINTS_COUNT) {
-        return MEME_TYPE_FORBIDDEN;
+        return MEME_TYPE_NOT_FOUND;
     }
     filename = IXXC_ENDPOINTS[index_endpoint].source_file_path;
     if (!filename) {
-        return MEME_TYPE_FORBIDDEN;
+        return MEME_TYPE_NOT_FOUND;
     }
     dot = strrchr(filename, '.');
     if (dot) {
@@ -230,13 +226,13 @@ static int get_header_and_meme(char **header, size_t *phlen, size_t idx, size_t 
             }
             written = snprintf(*header, alloc, IXXC_SERVER_HEADER, len);
             break;
-        case MEME_TYPE_FORBIDDEN:
-            alloc = IXXC_FORBIDDEN_LEN + 1;
+        case MEME_TYPE_NOT_FOUND:
+            alloc = IXXC_SERVER_HEADER_NOT_FOUND_LEN + 1;
             *header = malloc(alloc);
             if (!*header) {
                 goto error;
             }
-            written = snprintf(*header, alloc, "%s", IXXC_FORBIDDEN);
+            written = snprintf(*header, alloc, "%s", IXXC_SERVER_HEADER_NOT_FOUND);
             break;
         case MEME_TYPE_WEBP:
             alloc = IXXC_SERVER_HEADER_WEBP_LEN + 1;

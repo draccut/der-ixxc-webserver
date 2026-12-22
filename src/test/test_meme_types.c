@@ -16,7 +16,7 @@ static void test_is_download_meme_type(void)
     puts("[OK] test_is_download_meme_type");
 }
 
-static void test_get_header_and_meme_forbidden(void)
+static void test_get_header_and_meme_not_found(void)
 {
     char *header = NULL;
     size_t hlen = 0;
@@ -24,8 +24,8 @@ static void test_get_header_and_meme_forbidden(void)
     assert(rc == 0);
     assert(header != NULL);
     assert(hlen > 0);
-    assert(strstr(header, "403") != NULL);
-    assert(strstr(header, "Forbidden") != NULL);
+    assert(strstr(header, "404") != NULL);
+    assert(strstr(header, "Not Found") != NULL);
     free(header);
     puts("[OK] test_get_header_and_meme_forbidden");
 }
@@ -66,7 +66,7 @@ int main(void)
     puts("=== meme_types_handler _TEST ===");
     test_is_download_meme_type();
     test_get_header_and_meme_null_args();
-    test_get_header_and_meme_forbidden();
+    test_get_header_and_meme_not_found();
     test_header_content_length_format();
     puts("=== all tests passed ===");
     return 0;
