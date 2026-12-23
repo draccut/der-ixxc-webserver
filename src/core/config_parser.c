@@ -128,7 +128,9 @@ static void print_matrix_view(void)
     printf("\n");
 }
 
-/* find domain index by name, or (size_t)-1 */
+/*
+ * find domain index by name, or (size_t)-1
+ */
 static size_t find_domain(const char *name)
 {
     size_t i;
@@ -139,25 +141,22 @@ static size_t find_domain(const char *name)
     return (size_t)-1;
 }
 
-/* allocate a fresh domain slot; returns index */
+/*
+ * allocate a fresh domain slot; returns index
+ */
 static size_t alloc_domain(const char *name)
 {
     size_t idx;
     char  *copy;
     uintptr_t blocks;
-
-    if (domain_count >= DOMAIN_MATRIX_SLOTS)
-        die("too many domains");
-
+    if (domain_count >= DOMAIN_MATRIX_SLOTS) die("too many domains");
     idx = domain_count++;
     copy = malloc(DOMAIN_NAME_MAX);
     if (!copy) die("oom domain name");
     strncpy(copy, name, DOMAIN_NAME_MAX - 1);
     copy[DOMAIN_NAME_MAX - 1] = 0;
-
     blocks = (uintptr_t)calloc(3, BLOCK_SIZE);
     if (!blocks) die("oom domain blocks");
-
     domain_matrix[idx * 2 + 0] = (uintptr_t)copy;
     domain_matrix[idx * 2 + 1] = blocks;
     domain_used[idx * 3 + 0] = 0;
@@ -166,18 +165,17 @@ static size_t alloc_domain(const char *name)
     return idx;
 }
 
-/* append three strings into the chosen block of a domain.
- * block_off is 0 / 0x3000 / 0x6000  → list_kind 0/1/2
+/*
+ * append three strings into the chosen block of a domain.
+ * block_off is 0 / 0x3000 / 0x6000 list_kind 0/1/2
  */
-static void append_entry(size_t dom_idx, uintptr_t block_off,
-                         const char *a, const char *b, const char *c)
+static void append_entry(size_t dom_idx, uintptr_t block_off, const char *a, const char *b, const char *c)
 {
     int list_kind = (int)(block_off / BLOCK_SIZE);
     size_t *usedp = &domain_used[dom_idx * 3 + list_kind];
     uintptr_t base = domain_matrix[dom_idx * 2 + 1] + block_off;
     char *p = (char *)base;
     size_t used = *usedp;
-
     #define COPY_ONE(s) do {                                    \
     size_t n = 0;                                           \
     while (s[n] && n < ENTRY_MAX - 1) n++;                  \
@@ -186,7 +184,6 @@ static void append_entry(size_t dom_idx, uintptr_t block_off,
             used += n;                                              \
             p[used++] = 0;                                          \
     } while (0)
-
     COPY_ONE(a);
     COPY_ONE(b);
     COPY_ONE(c);
@@ -227,17 +224,15 @@ static void build_snakes(void)
     size_t d;
     for (d = 0; d < domain_count; d++) {
         uintptr_t base = domain_matrix[d * 2 + 1];
-        /* file_list  (offset 0) */
-        if (domain_used[d * 3 + 0] > 0)
+        if (domain_used[d * 3 + 0] > 0) {
             snake_append(&file_snake_head, base + 0x0000);
-
-        /* dir_list   (offset 0x3000) */
-        if (domain_used[d * 3 + 1] > 0)
+        }
+        if (domain_used[d * 3 + 1] > 0) {
             snake_append(&dir_snake_head, base + 0x3000);
-
-        /* proxy_list (offset 0x6000) */
-        if (domain_used[d * 3 + 2] > 0)
+        }
+        if (domain_used[d * 3 + 2] > 0) {
             snake_append(&proxy_snake_head, base + 0x6000);
+        }
     }
 }
 
@@ -270,37 +265,42 @@ static const char *domain_name_for_block(uintptr_t block)
     return "?";
 }
 
-/* ---------- file I/O ---------- */
 static char *read_whole_file(const char *path, size_t *out_len)
 {
     int fd;
     struct stat st;
     char *buf;
     ssize_t n;
-
     fd = open(path, O_RDONLY);
     if (fd < 0) {
         fprintf(stderr, "cannot open %s: %s\n", path, strerror(errno));
         die("open failed");
     }
-    if (fstat(fd, &st) < 0) die("fstat");
+    if (fstat(fd, &st) < 0) {
+        die("fstat");
+    }
     buf = malloc((size_t)st.st_size + 1);
-    if (!buf) die("oom file");
+    if (!buf) {
+        die("oom file");
+    }
     n = read(fd, buf, (size_t)st.st_size);
-    if (n < 0) die("read");
+    if (n < 0) {
+        die("read");
+    }
     close(fd);
     buf[n] = 0;
     *out_len = (size_t)n;
     return buf;
 }
 
-/* count 0x0A, allocate uintptr_t array of pointers into buf */
+/*
+ * count 0x0A, allocate uintptr_t array of pointers into buf
+ */
 static uintptr_t *split_lines(char *buf, size_t len, size_t *out_count)
 {
     size_t i, cnt = 0;
     uintptr_t *lines;
     char *p;
-
     for (i = 0; i < len; i++) {
         if (buf[i] == 0x0A) cnt++;
     }
@@ -312,15 +312,18 @@ static uintptr_t *split_lines(char *buf, size_t len, size_t *out_count)
     for (i = 0; i < len; i++) {
         if (buf[i] == 0x0A) {
             buf[i] = 0;
-            if (i + 1 < len)
+            if (i + 1 < len) {
                 lines[cnt++] = (uintptr_t)(buf + i + 1);
+            }
         }
     }
     *out_count = cnt;
     return lines;
 }
 
-/* strip comments: first '#' on a line becomes 0x00 */
+/*
+ * strip comments: first '#' on a line becomes 0x00
+ */
 static void strip_comments(uintptr_t *lines, size_t nlines)
 {
     size_t i;
@@ -336,7 +339,6 @@ static void strip_comments(uintptr_t *lines, size_t nlines)
     }
 }
 
-/* ---------- global keyword extraction ---------- */
 static int is_global_key(const char *word)
 {
     size_t k;
@@ -348,7 +350,9 @@ static int is_global_key(const char *word)
     return -1;
 }
 
-/* copy value from after keyword+space up to ';' */
+/*
+ * copy value from after keyword+space up to ';'
+ */
 static char *extract_value(char *after_key)
 {
     char *start, *end, *copy;
@@ -366,7 +370,6 @@ static char *extract_value(char *after_key)
     return copy;
 }
 
-/* ---------- process a comma-separated list buffer ---------- */
 static void process_list_buffer(size_t dom_idx, int list_kind, char *acc)
 {
     char *p = acc;
@@ -380,9 +383,9 @@ static void process_list_buffer(size_t dom_idx, int list_kind, char *acc)
         while (*p && *p != ',') p++;
         tok_end = p;
         if (*p == ',') p++;
-        while (tok_end > tok_start &&
-            (is_space(tok_end[-1]) || tok_end[-1] == '\n' || tok_end[-1] == '\r'))
+        while (tok_end > tok_start && (is_space(tok_end[-1]) || tok_end[-1] == '\n' || tok_end[-1] == '\r')) {
             tok_end--;
+        }
         if (tok_end == tok_start) continue;
         *tok_end = 0;
         fields[fcnt++] = tok_start;
@@ -397,7 +400,6 @@ static void process_list_buffer(size_t dom_idx, int list_kind, char *acc)
     }
 }
 
-/* ---------- parse one buffer (main or included) ---------- */
 static void parse_buffer(char *buf, size_t len, int is_main)
 {
     uintptr_t *lines;
@@ -408,21 +410,15 @@ static void parse_buffer(char *buf, size_t len, int is_main)
     int brace_depth = 0;
     char *list_acc = NULL;
     size_t list_acc_len = 0;
-
     lines = split_lines(buf, len, &nlines);
     strip_comments(lines, nlines);
-
     list_acc = malloc(LIST_ACCUM_MAX);
     if (!list_acc) die("oom list accum");
     list_acc[0] = 0;
-
     for (i = 0; i < nlines; i++) {
         char *line = (char *)lines[i];
         char *p = skip_ws(line);
-
         if (*p == 0) continue;
-
-        /* closing brace */
         if (*p == '}') {
             if (cur_list >= 0) {
                 process_list_buffer(cur_dom, cur_list, list_acc);
@@ -437,14 +433,11 @@ static void parse_buffer(char *buf, size_t len, int is_main)
             }
             continue;
         }
-
-        /* include (main file only, outside domains) */
         if (is_main && !in_domain && starts_with(p, "include")) {
             char *path_start, *path_end, *path;
             size_t plen;
             char *inc_buf;
             size_t inc_len;
-
             p += 7;
             p = skip_ws(p);
             path_start = p;
@@ -452,32 +445,26 @@ static void parse_buffer(char *buf, size_t len, int is_main)
             path_end = p;
             plen = (size_t)(path_end - path_start);
             if (plen == 0 || plen >= PATH_MAX_LEN) die("bad include path");
-
             path = malloc(plen + 1);
             if (!path) die("oom include");
             memcpy(path, path_start, plen);
             path[plen] = 0;
             if (path[plen - 1] == ';') path[plen - 1] = 0;
-
             inc_buf = read_whole_file(path, &inc_len);
             free(path);
             parse_buffer(inc_buf, inc_len, 0);
             free(inc_buf);
             continue;
         }
-
-        /* global keywords */
         if (!in_domain) {
             int k = -1;
             char *word_end = p;
             char saved;
-            while (*word_end && !is_space(*word_end) && *word_end != ';')
-                word_end++;
+            while (*word_end && !is_space(*word_end) && *word_end != ';') word_end++;
             saved = *word_end;
             *word_end = 0;
             k = is_global_key(p);
             *word_end = saved;
-
             if (k >= 0) {
                 char *val;
                 if (word_end[0] != ' ' && word_end[0] != '\t')
@@ -489,10 +476,7 @@ static void parse_buffer(char *buf, size_t len, int is_main)
                 continue;
             }
         }
-
-        /* inside a domain */
-        if (in_domain && cur_dom != (size_t)-1) {
-
+        if (in_domain && cur_dom != (size_t)-1) {/* inside a domain */
             if (cur_list < 0) {
                 if (starts_with(p, "file_list")) {
                     p += 9;
@@ -552,7 +536,6 @@ static void parse_buffer(char *buf, size_t len, int is_main)
                     continue;
                 }
             }
-
             if (cur_list >= 0) {
                 char *q = skip_ws(p);
                 if (*q == ']') {
@@ -564,8 +547,9 @@ static void parse_buffer(char *buf, size_t len, int is_main)
                 }
                 {
                     size_t l = strlen(p);
-                    if (list_acc_len + l + 2 >= LIST_ACCUM_MAX)
+                    if (list_acc_len + l + 2 >= LIST_ACCUM_MAX) {
                         die("list too large");
+                    }
                     memcpy(list_acc + list_acc_len, p, l);
                     list_acc_len += l;
                     list_acc[list_acc_len++] = '\n';
@@ -574,8 +558,6 @@ static void parse_buffer(char *buf, size_t len, int is_main)
                 continue;
             }
         }
-
-        /* domain header: name { */
         if (!in_domain) {
             char *name_end = p;
             char saved;
@@ -602,11 +584,11 @@ static void parse_buffer(char *buf, size_t len, int is_main)
                     break;
                 }
             }
-
             if (brace && *brace == '{') {
                 size_t idx = find_domain(p);
-                if (idx == (size_t)-1)
+                if (idx == (size_t)-1) {
                     idx = alloc_domain(p);
+                }
                 cur_dom = idx;
                 in_domain = 1;
                 brace_depth = 1;
@@ -617,12 +599,10 @@ static void parse_buffer(char *buf, size_t len, int is_main)
             *name_end = saved;
         }
     }
-
     free(list_acc);
     free(lines);
 }
 
-/* ---------- final validation ---------- */
 static void check_globals(void)
 {
     size_t k;
@@ -634,20 +614,16 @@ static void check_globals(void)
     }
 }
 
-/* ---------- first dump (by domain matrix) ---------- */
 static void print_block(const char *title, uintptr_t base)
 {
     const char *p = (const char *)base;
     size_t off = 0;
     int entry = 0;
-
     printf("    " A_YELLOW "%s" A_RESET ":\n", title);
-
     while (off + 3 < BLOCK_SIZE) {
         const char *a = p + off;
         size_t la = strlen(a);
         if (la == 0 && p[off + 1] == 0) break;
-
         off += la + 1;
         const char *b = p + off;
         size_t lb = strlen(b);
@@ -655,29 +631,24 @@ static void print_block(const char *title, uintptr_t base)
         const char *c = p + off;
         size_t lc = strlen(c);
         off += lc + 1;
-
-        printf("      " A_GREEN "[%d]" A_RESET "  %-45s , %-30s , %s\n",
-               entry++, a, b, c);
+        printf("      " A_GREEN "[%d]" A_RESET "  %-45s , %-30s , %s\n", entry++, a, b, c);
     }
-    if (entry == 0)
+    if (entry == 0) {
         printf("      (empty)\n");
+    }
 }
 
 static void dump_all(void)
 {
     size_t k, d;
-
     printf("\n" A_BOLD A_CYAN "=== GLOBAL CONFIG ===" A_RESET "\n");
     for (k = 0; k < GLOBAL_KEY_COUNT; k++) {
-        printf("  " A_MAGENTA "%-22s" A_RESET " = " A_GREEN "%s" A_RESET "\n",
-               g_keys[k], (char *)g_vals[k]);
+        printf("  " A_MAGENTA "%-22s" A_RESET " = " A_GREEN "%s" A_RESET "\n", g_keys[k], (char *)g_vals[k]);
     }
-
     printf("\n" A_BOLD A_CYAN "=== DOMAINS (%zu) ===" A_RESET "\n", domain_count);
     for (d = 0; d < domain_count; d++) {
         char *name = (char *)domain_matrix[d * 2];
         uintptr_t base = domain_matrix[d * 2 + 1];
-
         printf("\n  " A_BOLD A_BLUE "%s" A_RESET " {\n", name);
         print_block("file_list ", base + 0x0000);
         print_block("dir_list  ", base + 0x3000);
@@ -687,23 +658,18 @@ static void dump_all(void)
     printf("\n");
 }
 
-/* ---------- second dump (walk the three snakes) + write .h files ---------- */
-
-/* walk one 0x3000 block:
- *  - print to CLI
- *  - append C array rows to the open FILE*
+/*
+ * .h   ->   {"a", "b", "c"},
  */
 static void walk_block(uintptr_t block, FILE *hf)
 {
     const char *p = (const char *)block;
     size_t off = 0;
     int entry = 0;
-
     while (off + 3 < BLOCK_SIZE) {
         const char *a = p + off;
         size_t la = strlen(a);
         if (la == 0 && p[off + 1] == 0) break;
-
         off += la + 1;
         const char *b = p + off;
         size_t lb = strlen(b);
@@ -711,20 +677,15 @@ static void walk_block(uintptr_t block, FILE *hf)
         const char *c = p + off;
         size_t lc = strlen(c);
         off += lc + 1;
-
-        /* CLI */  // ##################
-        printf("        " A_GREEN "%-8s" A_RESET "  %-45s , %-30s , %s\n",
-               get_memmory_address(entry, ((uintptr_t) a)), a, b, c);
-
-        /* .h  →  {"a", "b", "c"}, */
+        printf("        " A_GREEN "%-8s" A_RESET "  %-45s , %-30s , %s\n", get_memmory_address(entry, ((uintptr_t) a)), a, b, c);
         if (hf) {
             fprintf(hf, "    {\"%s\", \"%s\", \"%s\"},\n", a, b, c);
         }
-
         entry++;
     }
-    if (entry == 0)
+    if (entry == 0) {
         printf("        " A_DIM "(empty)" A_RESET "\n");
+    }
 }
 
 /* walk one complete snake:
@@ -734,38 +695,30 @@ static void walk_block(uintptr_t block, FILE *hf)
 static void dump_one_snake(const char *title, uintptr_t head, FILE *hf)
 {
     int node_nr = 0;
-
     printf("\n  " A_BOLD A_YELLOW "%s" A_RESET "  "
     A_DIM "(snake walk)" A_RESET "\n", title);
     printf("  " A_DIM "────────────────────────────────────────────────────────────" A_RESET "\n");
-
     if (head == 0) {
         printf("    " A_DIM "(snake empty)" A_RESET "\n");
         return;
     }
-
     while (head) {
         uintptr_t *node = (uintptr_t *)head;
         uintptr_t block = node[0];
         const char *dom = domain_name_for_block(block);
-
         printf("    " A_CYAN "node[%d]" A_RESET "  "
         A_DIM "block=" A_RESET A_WHITE "%p" A_RESET
         "  " A_DIM "domain=" A_RESET A_BLUE "%s" A_RESET "\n",
         node_nr, (void *)block, dom);
-
-        /* optional comment inside the .h so the origin domain is visible */
-        if (hf)
-            fprintf(hf, "    /* domain: %s */\n", dom);
-
         walk_block(block, hf);
-
         head = node[1];
         node_nr++;
     }
 }
 
-/* open a .h file, write header guard + array start, return FILE* */
+/*
+ * open a .h file, write header guard + array start, return FILE
+ */
 static FILE *open_h_file(const char *keyword)
 {
     char fname[64];
@@ -776,11 +729,13 @@ static FILE *open_h_file(const char *keyword)
         fprintf(stderr, A_RED "cannot create %s\n" A_RESET, fname);
         die("fopen .h failed");
     }
-    printf("  " A_GREEN "→ writing %s" A_RESET "\n", fname);
+    printf("  " A_GREEN " ->  writing %s" A_RESET "\n", fname);
     return f;
 }
 
-/* finish and close a .h file */
+/*
+ * finish and close a .h file
+ */
 static void close_h_file(FILE *f, const char *keyword)
 {
     if (!f) return;
@@ -794,12 +749,15 @@ static int cmp_domain_len_desc(const void *a, const void *b)
     const char *sb = *(const char * const *)b;
     size_t la = strlen(sa);
     size_t lb = strlen(sb);
-    if (la != lb)
-        return (la < lb) ? 1 : -1;   /* längere zuerst */
-        return strcmp(sa, sb);
+    if (la != lb) {
+        return (la < lb) ? 1 : -1;
+    }
+    return strcmp(sa, sb);
 }
 
-/* Schreibt die sortierte Domain-Liste in den offenen FILE* */
+/*
+ * write sorted list into f
+ */
 static void write_domain_list_h(FILE *f)
 {
     const char **names;
@@ -812,26 +770,16 @@ static void write_domain_list_h(FILE *f)
         fprintf(f, "#define GC_DOMAIN_COUNT 0\n");
         return;
     }
-
     names = malloc(domain_count * sizeof(const char *));
     if (!names) die("oom domain list");
-
-    /* nur Domains aufnehmen, die NICHT ausschließlich im 3. Slot (proxy) liegen */
     for (i = 0; i < domain_count; i++) {
         size_t used_file  = domain_used[i * 3 + 0];
         size_t used_dir   = domain_used[i * 3 + 1];
         size_t used_proxy = domain_used[i * 3 + 2];
-
-        /* ausschließen, wenn nur proxy_list befüllt ist */
-        if (used_file == 0 && used_dir == 0 && used_proxy > 0)
-            continue;
-
+        if (used_file == 0 && used_dir == 0 && used_proxy > 0) continue;
         names[count++] = (const char *)domain_matrix[i * 2];
     }
-
-    /* nach Länge absteigend sortieren */
-    qsort(names, count, sizeof(const char *), cmp_domain_len_desc);
-
+    qsort(names, count, sizeof(const char *), cmp_domain_len_desc); /* nach Länge absteigend sortieren */
     fprintf(f, "\n/* domains sorted by length (longest first), proxy-only domains excluded */\n");
     fprintf(f, "static const char * const IXXC_ROUTET_DOMAINS[] = {\n");
     for (n = 0; n < count; n++) {
@@ -840,7 +788,6 @@ static void write_domain_list_h(FILE *f)
     fprintf(f, "    NULL\n");
     fprintf(f, "};\n");
     fprintf(f, "#define NR_OF_POSSIBLE_ROUTABLE_DOMAINS %zu\n", count);
-
     free(names);
 }
 
@@ -848,14 +795,11 @@ static void write_global_h(void)
 {
     FILE *f;
     size_t k;
-
     f = open_h_file("global");
     if (!f) return;
-
-    fprintf(f, "/* auto-generated by config_parser – do not edit */\n");
+    fprintf(f, "/* auto-generated by config_parser  -  do not edit */\n");
     fprintf(f, "#ifndef GLOBAL_H\n");
     fprintf(f, "#define GLOBAL_H\n\n");
-
     for (k = 0; k < GLOBAL_KEY_COUNT; k++) {
         if (g_datatype_def[k][0] == 's') {
             fprintf(f, "#define %-24s \"%s\"\n", g_keys_header[k], (char *)g_vals[k]);
@@ -875,28 +819,21 @@ static void dump_snakes(void)
     FILE *hf_file  = NULL;
     FILE *hf_dir   = NULL;
     FILE *hf_proxy = NULL;
-
     printf("\n" A_BOLD A_CYAN "=== SNAKE VIEW (linked lists of 2×uintptr_t) ===" A_RESET "\n");
     printf(A_DIM "  each node:  [0] = data-block pointer   [1] = next node\n" A_RESET);
-
     /* create the three .h files */
     hf_file  = open_h_file("file_list");
     hf_dir   = open_h_file("dir_list");
     hf_proxy = open_h_file("proxy_list");
-
-
     /* walk each snake: CLI print + write into the matching .h */
     dump_one_snake("file_list  snake", file_snake_head,  hf_file);
     dump_one_snake("dir_list   snake", dir_snake_head,   hf_dir);
     dump_one_snake("proxy_list snake", proxy_snake_head, hf_proxy);
-
-
     /* finish the header files */
     close_h_file(hf_file,  "file_list");
     close_h_file(hf_dir,   "dir_list");
     close_h_file(hf_proxy, "proxy_list");
     write_global_h();
-
     printf("\n" A_BOLD A_GREEN "=== wrote global.h  file_list.h  dir_list.h  proxy_list.h ===" A_RESET "\n\n");
 }
 
@@ -909,25 +846,18 @@ int main(void)
     memset(g_vals, 0, sizeof(g_vals));
     memset(domain_matrix, 0, sizeof(domain_matrix));
     memset(domain_used, 0, sizeof(domain_used));
-
     buf = read_whole_file(path, &len);
     parse_buffer(buf, len, 1);
     free(buf);
-
     check_globals();
-
     /* first view: classic domain matrix dump */
     dump_all();
-
     /* build the three snakes from the matrix */
     build_snakes();
-
     /* second view: walk the snakes + write .h files */
     dump_snakes();
-
     /* memmory adress layout */
     print_matrix_view();
-
     /* cleanup */
     {
         size_t k, d;

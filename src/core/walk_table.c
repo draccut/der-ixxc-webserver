@@ -19,6 +19,8 @@
 #include <sys/types.h>
 #include <unistd.h>
 #include <ftw.h>
+#include <dirent.h>
+#include <limits.h>
 
 #ifdef USE_TEST_ENDPOINTS
 #define CMS_OUT_ROOT "build/generated/test/cms"
@@ -892,6 +894,8 @@ static int cms_generate(const char *out_root, const struct cms_node *root)
     return cms_write_folder_page(out_root, root, NULL);
 }
 
+#ifdef USE_TEST_ENDPOINTS
+
 static struct cms_node *test_build_sample_tree(void)
 {
     struct cms_node *root;
@@ -981,3 +985,114 @@ int main(void)
     cms_node_free_tree(root);
     return 0;
 }
+
+#else
+
+static int is_media_file(const char *name)
+{
+    const char *dot = strrchr(name, '.');
+    if (!dot || dot == name)
+        return 0;
+    return !strcasecmp(dot, ".mp3") ||
+    !strcasecmp(dot, ".wav") ||
+    !strcasecmp(dot, ".ogg") ||
+    !strcasecmp(dot, ".flac") ||
+    !strcasecmp(dot, ".m4a") ||
+    !strcasecmp(dot, ".mp4") ||
+    !strcasecmp(dot, ".mkv") ||
+    !strcasecmp(dot, ".webm");
+}
+
+static struct cms_node *build_tree_from_dir(const char *abs_path, const char *rel_path, const char *display_name)
+{
+    DIR *d;
+    struct dirent *ent;
+    struct cms_node *node;
+    int rc;
+    struct stat st;
+    if (stat(abs_path, &st) != 0) return NULL;
+    node = calloc(1, sizeof(*node));
+    if (!node) return NULL;
+    if (S_ISDIR(st.st_mode)) {
+        rc = cms_node_init(node, display_name, rel_path, CMS_TYPE_FOLDER);
+        if (rc) goto fail;
+        d = opendir(abs_path);
+        if (!d) goto fail;
+        while ((ent = readdir(d)) != NULL) {
+            char child_abs[PATH_MAX];
+            char child_rel[PATH_MAX];
+            struct cms_node *child;
+            if (strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0) continue;
+            if (ent->d_name[0] == '.') continue;
+            snprintf(child_abs, sizeof(child_abs), "%s/%s", abs_path, ent->d_name);
+            if (rel_path[0] == '\0' || strcmp(rel_path, ".") == 0) {
+                snprintf(child_rel, sizeof(child_rel), "%s", ent->d_name);
+            } else {
+                snprintf(child_rel, sizeof(child_rel), "%s/%s", rel_path, ent->d_name);
+            }
+            if (stat(child_abs, &st) != 0) continue;
+            if (S_ISDIR(st.st_mode)) {
+                child = build_tree_from_dir(child_abs, child_rel, ent->d_name);
+            } else if (S_ISREG(st.st_mode) && is_media_file(ent->d_name)) {
+                child = calloc(1, sizeof(*child));
+                if (!child) {
+                    continue;
+                }
+                if (cms_node_init(child, ent->d_name, child_rel, CMS_TYPE_MEDIA) != 0) {
+                    free(child);
+                    continue;
+                }
+            } else {
+                continue;
+            }
+            if (!child) {
+                continue;
+            }
+            if (cms_node_add_child(node, child) != 0) {
+                cms_node_free_tree(child);
+                closedir(d);
+                goto fail;
+            }
+        }
+        closedir(d);
+    } else {
+        free(node);
+        return NULL;
+    }
+    return node;
+    fail:
+    cms_node_free_tree(node);
+    return NULL;
+}
+
+int main(int argc, char **argv)
+{
+    const char *scan_root;
+    struct cms_node *root;
+    int rc;
+    if (argc < 2) {
+        fprintf(stderr, "Usage: %s <media-directory>\n", argv[0]);
+        return 1;
+    }
+    scan_root = argv[1];
+    mkdir_p_by_path(CMS_OUT_ROOT);
+    root = build_tree_from_dir(scan_root, ".", "Mediathek");
+    if (!root) {
+        fprintf(stderr, "failed to build tree from '%s'\n", scan_root);
+        return 1;
+    }
+    rc = cms_generate(CMS_OUT_ROOT, root);
+    if (rc != 0) {
+        fprintf(stderr, "cms_generate failed: %d\n", rc);
+        cms_node_free_tree(root);
+        return 1;
+    }
+    fprintf(stderr,
+            "\nDone. Serve HTML from '%s'.\n"
+            "Media paths printed as ENDPOINT lines above.\n",
+            CMS_OUT_ROOT);
+    cms_node_free_tree(root);
+    return 0;
+}
+
+#endif
