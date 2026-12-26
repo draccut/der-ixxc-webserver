@@ -211,6 +211,7 @@ TEST_MTH_BIN         := $(BIN_DIR)/test_meme_types_handler
 TEST_LOG_BIN         := $(BIN_DIR)/test_log_file
 TEST_HTTP_PARSER     := $(BIN_DIR)/test_http_parser
 TEST_DOMAIN_ROU      := $(BIN_DIR)/test_domain_router
+TEST_REVERSE_PROXY   := $(BIN_DIR)/test_reverse_proxy
 TEST_CFLAGS          := $(TOOL_CFLAGS) -DUSE_TEST_ENDPOINTS
 
 $(TEST_BIN): $(TEST_DIR)/test_ixxc.c | dirs
@@ -218,6 +219,9 @@ $(TEST_BIN): $(TEST_DIR)/test_ixxc.c | dirs
 
 $(TEST_RING_BUF): $(TEST_DIR)/test_ring_buffer.c | dirs
 	$(CC) $(TOOL_CFLAGS) $< -o $@ -lcurl -lpthread
+
+$(TEST_REVERSE_PROXY): $(TEST_DIR)/test_reverse_proxy.c | dirs
+	$(CC) $(TOOL_CFLAGS) $< -o $@ -lcurl
 
 $(TEST_CONST_BIN): $(TEST_DIR)/test_constant_time.c $(SRC_DIR)/security.c | dirs
 	$(CC) $(TEST_CFLAGS) $^ -o $@
@@ -239,8 +243,10 @@ $(TEST_HTTP_PARSER): $(TEST_DIR)/test_http_parser.c $(SRC_DIR)/http_parser.c | d
 
 test: $(CONFIG_PARSER_TEST) \
       $(TEST_CONST_BIN) $(TEST_BIN) $(TEST_MTH_BIN) $(TEST_RING_BUF) \
-      $(TEST_LOG_BIN) $(TEST_HTTP_PARSER) $(TEST_DOMAIN_ROU)
+      $(TEST_LOG_BIN) $(TEST_HTTP_PARSER) $(TEST_DOMAIN_ROU) $(TEST_REVERSE_PROXY)
 	@echo "start tests"
+	@echo ">>> Runnging test reverse proxy..."
+	@$(TEST_REVERSE_PROXY)
 	@echo ">>> Running config_parser tests..."
 	@$(CONFIG_PARSER_TEST)
 	@echo ">>> Running ring buffer test..."
