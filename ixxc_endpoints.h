@@ -55,16 +55,6 @@ static const size_t MASKU_64BITXORGATTER = LINUX_STANDARD_PAGE / sizeof(uint64_t
 static const size_t CCC_CMP_MASK_LEN = LINUX_STANDARD_PAGE;
 static size_t max_global_path_len = 0;
 
-static inline void print_endpoint_list(void)
-{
-    printf("%s\n", "==============  = ENDPOINT LIST   ===================");
-    for (size_t i = 0; i < IXXC_ENDPOINTS_COUNT; ++i) {
-        printf("%zu: %s\n", i, IXXC_ENDPOINTS[i].endpoint);
-    }
-    printf("%s\n", "=====================================================");
-    printf("max_global_path_len: %zu\n", max_global_path_len);
-}
-
 /*
  * This ensures that every endpoint has the same buffer size,
  * so that later the dispatcher needs the same number of
@@ -152,7 +142,6 @@ static inline void ixxc_init_endpoints(void)
             exit(1);
         }
     }
-    print_endpoint_list();
     scale_up_endpoint_buffer();
 }
 
