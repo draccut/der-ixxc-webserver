@@ -1,15 +1,5 @@
 #define _GNU_SOURCE
 
-#define INCLUDE_PATH   "../../header/prod/frontend_res.h"
-#define INCLUDE_PATH_LOCAL "frontend_res.h"
-
-#if __has_include(INCLUDE_PATH)
-#include INCLUDE_PATH
-#else
-#warning "include wrong place"
-#include INCLUDE_PATH_LOCAL
-#endif
-
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdint.h>
